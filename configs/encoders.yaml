@@ -1,0 +1,25 @@
+# Encoder registry for scripts/extract_embeddings.py.
+# Model identifiers are best-effort: VERIFY each one resolves on your machine before the long run.
+# (I could not download weights in the environment this repo was written in.)
+siglip2:                      # default encoder: has a text tower (needed for V4)
+  backend: open_clip
+  model: "hf-hub:timm/ViT-B-16-SigLIP2"
+  template: "a photo of a {}."
+eva_clip:                     # fallback if SigLIP 2 does poorly at 64 px
+  backend: open_clip
+  model: "EVA02-B-16"
+  pretrained: "merged2b_s8b_b131k"
+  template: "a photo of a {}."
+bioclip2:
+  backend: open_clip
+  model: "hf-hub:imageomics/bioclip-2"
+  template: "a photo of {}."
+clip_b32:                     # handout baseline encoder (for V0 reproduction)
+  backend: open_clip
+  model: "ViT-B-32"
+  pretrained: "openai"
+  template: "a photo of a {}."
+dinov3:                       # gated on Hugging Face: request access first
+  backend: hf_dino
+  model: "facebook/dinov3-vitb16-pretrain-lvd1689m"
+  resolution: 224

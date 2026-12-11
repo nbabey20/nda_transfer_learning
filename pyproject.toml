@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hoc"
+version = "0.1.0"
+description = "Calibrated hierarchical open-set classification on frozen encoders"
+requires-python = ">=3.9"
+dependencies = ["numpy", "scipy", "scikit-learn", "pandas", "pyyaml"]
+
+[tool.setuptools]
+packages = ["hoc"]

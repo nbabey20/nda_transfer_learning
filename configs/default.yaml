@@ -1,0 +1,27 @@
+# Copy and edit. All paths are relative to where you run the scripts.
+data:
+  encoder: siglip2            # key into configs/encoders.yaml; cached under cache/<encoder><tag>/
+  tag: ""                     # e.g. "_128" for a different upsampling target
+  cache_dir: cache
+  train_manifest: data/train.csv     # one row per training image
+  test_manifest: data/test.csv
+  test_labels: null                  # optional CSV (id, superclass, subclass) if you have labels
+  vocab: vocab/vocab.json            # from scripts/build_vocab.py (text evidence only)
+  columns: {path: path, superclass: superclass, subclass: subclass, id: id}
+
+run:
+  out_dir: results/siglip2
+  n_outer: 3                  # outer folds of the simulated test mixture
+  seed: 0
+
+# Overrides for MethodCfg (all optional)
+method:
+  head_l2: 0.001
+  gate_C: 1.0
+  knn_k: 5
+  # far_prior / near_prior default to the values derived from the handout (0.283 / 0.704).
+  # use_ext_for_far: false   # set false until the TA confirms external images may TRAIN the far gate
+
+ablation:
+  encoders: [siglip2, dinov3, bioclip2]
+  tags: ["", "_128"]
