@@ -40,14 +40,24 @@ ap.add_argument("--tag", default="")
 ap.add_argument("--resolution", type=int, help="override upsampling target (open_clip: force_image_size)")
 ap.add_argument("--registry", default=os.path.join(os.path.dirname(__file__), "..", "configs", "encoders.yaml"))
 ap.add_argument("--batch", type=int, default=128)
-ap.add_argument("--workers", type=int, default=4)
+ap.add_argument("--workers", type=int, default=0 if sys.platform == "darwin" else 4,
+                help="data-loader workers (0 on macOS, where worker processes would re-run this script)")
+ap.add_argument("--device", help="cuda | mps | cpu (default: the best one available)")
 args = ap.parse_args()
 
 import torch
 from PIL import Image
 
 spec = yaml.safe_load(open(args.registry))[args.encoder]
-dev = "cuda" if torch.cuda.is_available() else "cpu"
+if args.device:
+    dev = args.device
+elif torch.cuda.is_available():
+    dev = "cuda"
+elif getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
+    dev = "mps"       # Apple-silicon GPU
+else:
+    dev = "cpu"
+print(f"device: {dev}")
 out_dir = os.path.join(args.cache, f"{args.encoder}{args.tag}")
 os.makedirs(out_dir, exist_ok=True)
 

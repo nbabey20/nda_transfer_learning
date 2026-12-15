@@ -1,0 +1,36 @@
+# Config for the released competition data, after scripts/prepare_data.py --data-dir <data> --out data
+# All paths are relative to where you run the scripts (the repository root).
+data:
+  encoder: siglip2
+  tag: ""
+  cache_dir: cache
+  train_manifest: data/train.csv
+  test_manifest: data/test.csv
+  test_labels: null
+  class_index: data/class_index.json       # leaderboard indices; make_submission.py writes submission.csv from it
+  expected_test_rows: 11180                # one row per image in test_images (course notice); checked before any upload
+  vocab: vocab/vocab.json
+  external_manifest: external/external.csv # `category` column: validation holds out whole external categories
+  columns: {path: path, superclass: superclass, subclass: subclass, id: id}
+
+run:
+  out_dir: results/siglip2
+  n_outer: 3
+  seed: 0
+  select_by: super_acc        # the leaderboard ranks by superclass accuracy
+
+# What the course allows. These decide which versions exist and what the far gate may train on.
+permissions:
+  test_prior: true            # unlabeled test images may be used to estimate the share of novel classes (EM): V3_em, V4_em
+  external_training: true     # external image categories may train the novel-superclass gate, not only validate it
+  test_discriminator: false   # training a train-vs-test discriminator on the test images (V5). Not covered by the
+                              # question that was asked about estimating the novel share; ask before turning it on.
+
+method:
+  head_l2: 0.001
+  gate_C: 1.0
+  knn_k: 5
+
+ablation:
+  encoders: [siglip2, dinov3, bioclip2]
+  tags: ["", "_128"]

@@ -32,3 +32,32 @@ class Gate:
         if self.const:
             return np.full(len(F), logit(self.train_prior))
         return self.lr.decision_function(self.sc.transform(np.nan_to_num(np.asarray(F, dtype=np.float64))))
+
+
+def cv_report(parts, evidence, C, prior, masks=None):
+    """Leave-one-fold-out check of a gate on classes it was not trained on.
+
+    parts: one (feats, y) pair per fold. masks (optional): one bool array per fold selecting the rows
+    that count for scoring (used to keep external images out of the score, so the far gate is scored
+    only on images drawn from the competition data).
+    Returns (mean AUROC, accuracy at the test prior `prior` after the logit shift)."""
+    from sklearn.metrics import roc_auc_score
+    aucs, tpr, tnr = [], [], []
+    for i in range(len(parts)):
+        rest = [p for j, p in enumerate(parts) if j != i]
+        if not rest:
+            continue
+        g = Gate(evidence, C).fit(np.vstack([select(f, evidence) for f, _ in rest]),
+                                  np.concatenate([y for _, y in rest]))
+        Fi, yi = select(parts[i][0], evidence), np.asarray(parts[i][1])
+        if masks is not None:
+            Fi, yi = Fi[masks[i]], yi[masks[i]]
+        if len(np.unique(yi)) < 2:
+            continue
+        lg = g.logit(Fi) + logit(prior) - logit(g.train_prior)
+        aucs.append(roc_auc_score(yi, lg))
+        tpr.append(np.mean(lg[yi == 1] > 0))
+        tnr.append(np.mean(lg[yi == 0] <= 0))
+    if not aucs:
+        return float("nan"), float("nan")
+    return float(np.mean(aucs)), float(prior * np.mean(tpr) + (1 - prior) * np.mean(tnr))

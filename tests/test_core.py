@@ -121,3 +121,99 @@ def test_hard_routing_keeps_consistency_end_to_end(world):
     Ps, Pb = model.predict(data.X[:300])
     nov = Ps.argmax(1) == data.S
     assert (Pb.argmax(1)[nov] == data.K).all()
+
+
+# ---------------------------------------------------------------------------- additions
+def test_external_split_by_category():
+    from hoc.validate import split_external
+    ext = np.arange(600, dtype=float)[:, None]
+    groups = np.repeat([f"c{i}" for i in range(12)], 50)
+    a, b = split_external(ext, 0, groups)
+    ga, gb = set(groups[a[:, 0].astype(int)]), set(groups[b[:, 0].astype(int)])
+    assert ga and gb and not (ga & gb)                 # no category on both sides
+    assert len(a) + len(b) == 600 and abs(len(a) - 300) <= 50
+    a2, b2 = split_external(ext, 0)                    # no groups: plain halves
+    assert len(a2) == 300 and len(b2) == 300
+
+
+def test_versions_follow_permissions():
+    names = lambda **kw: set(make_versions(MethodCfg(), have_text=True, **kw))
+    assert {"V3_em", "V4_em"} <= names() and "V5" not in names()
+    assert not ({"V3_em", "V4_em", "V5"} & names(allow_test_prior=False))
+    assert "V5" in names(allow_test_discriminator=True)
+    from hoc.runner import method_setup
+    base, perms = method_setup({"permissions": {"external_training": False}})
+    assert base.use_ext_for_far is False and perms["test_prior"] is True
+    assert method_setup({})[0].use_ext_for_far is True
+
+
+def test_gate_report_on_held_out_classes(world):
+    data, ext, ctx, _ = world
+    model = TreeMethod(MethodCfg()).fit(data, ext, ctx)
+    model.predict(data.X[:50])
+    for k in ("far_auroc_cv", "far_acc_cv", "near_auroc_cv", "near_acc_cv"):
+        assert 0.0 <= model.info[k] <= 1.0
+    assert model.info["far_auroc_cv"] > 0.6 and model.info["near_auroc_cv"] > 0.6
+
+
+def test_selection_prefers_super_accuracy():
+    import pandas as pd
+    from hoc.runner import pick_best
+    t = pd.DataFrame({"method": ["R_always_novel", "V2", "V3"], "super_acc": [0.99, 0.70, 0.90],
+                      "super_ce": [9.0, 0.6, 0.3], "sub_ce": [5.0, 0.8, 0.9]})
+    assert pick_best(t, "super_acc") == ("V3", 0.90)   # reference rows are never selected
+    assert pick_best(t, "sub_ce")[0] == "V2"           # cross-entropies are minimised
+
+
+def test_prepare_data_and_leaderboard_indices(tmp_path):
+    import json, subprocess
+    import pandas as pd
+    root = os.path.join(os.path.dirname(__file__), "..")
+    d = tmp_path / "raw"
+    (d / "train_images").mkdir(parents=True); (d / "test_images").mkdir()
+    pd.DataFrame({"index": [0, 1, 2], "class": ["bird", "dog", "novel"]}).to_csv(d / "superclass_mapping.csv", index=False)
+    pd.DataFrame({"index": [0, 1, 2, 3, 4],
+                  "class": ["beagle", "robin, American robin", "hen", "toy terrier", "novel"]}).to_csv(
+        d / "subclass_mapping.csv", index=False)
+    rows = [("0.jpg", 1, 0), ("1.jpg", 0, 1), ("2.jpg", 0, 2), ("10.jpg", 1, 3)]
+    pd.DataFrame(rows, columns=["image", "superclass_index", "subclass_index"]).to_csv(d / "train_data.csv", index=False)
+    for im, _, _ in rows:
+        (d / "train_images" / im).write_bytes(b"x")
+    for im in ("0.jpg", "2.jpg", "10.jpg"):
+        (d / "test_images" / im).write_bytes(b"x")
+    # a stale example file from an older competition must be ignored
+    pd.DataFrame({"image": [f"{i}.jpg" for i in range(50)], "superclass_index": 0, "subclass_index": 0}).to_csv(
+        d / "example_test_predictions.csv", index=False)
+    out = tmp_path / "prep"
+    script = os.path.join(root, "scripts", "prepare_data.py")
+    r = subprocess.run([sys.executable, script, "--data-dir", str(d), "--out", str(out), "--expected-test-rows", "3"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    tr, te = pd.read_csv(out / "train.csv"), pd.read_csv(out / "test.csv")
+    ci = json.load(open(out / "class_index.json"))
+    assert list(te["id"]) == ["0.jpg", "2.jpg", "10.jpg"]       # numeric order, only images on disk
+    assert set(tr["subclass"]) == {"beagle", "robin", "hen", "toy terrier"}
+    assert ci["super"] == {"bird": 0, "dog": 1} and ci["novel_super"] == 2 and ci["novel_sub"] == 4
+    assert ci["sub"]["robin"] == 1 and ci["sub"]["toy terrier"] == 3
+    assert "expected_test_ids" not in ci
+    # a wrong image count stops the script
+    r = subprocess.run([sys.executable, script, "--data-dir", str(d), "--out", str(out), "--expected-test-rows", "50"],
+                       capture_output=True, text=True)
+    assert r.returncode != 0 and "expects 50" in (r.stderr + r.stdout)
+
+
+def test_check_submission_format():
+    import pandas as pd
+    from hoc.submission import check_submission
+    ok = pd.DataFrame({"image": ["0.jpg", "1.jpg", "2.jpg"], "superclass_index": [0, 3, 2], "subclass_index": [5, 87, 87]})
+    assert check_submission(ok, 3, 87, expected_rows=3, expected_images=["0.jpg", "1.jpg", "2.jpg"]) == []
+    assert any("rows" in p for p in check_submission(ok, 3, 87, expected_rows=11180))
+    assert any("no row" in p for p in check_submission(ok, 3, 87, expected_images=["0.jpg", "1.jpg", "9.jpg"]))
+    bad_cols = ok.rename(columns={"image": "id"})
+    assert "columns" in check_submission(bad_cols, 3, 87)[0]
+    out_of_range = ok.assign(subclass_index=[5, 87, 88])
+    assert any("outside" in p for p in check_submission(out_of_range, 3, 87))
+    inconsistent = ok.assign(superclass_index=[3, 3, 2])        # novel superclass with known subclass 5
+    assert any("novel superclass" in p for p in check_submission(inconsistent, 3, 87))
+    dup = ok.assign(image=["0.jpg", "0.jpg", "2.jpg"])
+    assert any("duplicated" in p for p in check_submission(dup, 3, 87))

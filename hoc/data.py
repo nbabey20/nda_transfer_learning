@@ -82,6 +82,17 @@ def load_external(dcfg):
     return l2norm(np.load(path)) if os.path.exists(path) else None
 
 
+def load_external_groups(dcfg, n):
+    """Category of every external image (column `category` of data.external_manifest), or None."""
+    path = dcfg.get("external_manifest")
+    if not path or not os.path.exists(path):
+        return None
+    df = pd.read_csv(path)
+    if "category" not in df.columns or len(df) != n:
+        return None
+    return df["category"].astype(str).values
+
+
 def load_test(dcfg):
     df = pd.read_csv(dcfg["test_manifest"])
     X = load_split(dcfg, "test")

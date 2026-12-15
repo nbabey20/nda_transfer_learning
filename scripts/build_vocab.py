@@ -27,7 +27,12 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--train-manifest", required=True)
 ap.add_argument("--super-col", default="superclass")
 ap.add_argument("--sub-col", default="subclass")
-ap.add_argument("--roots", nargs="+", required=True, help="superclass=wordnet.synset, e.g. dog=dog.n.01")
+ap.add_argument("--roots", nargs="+", required=True,
+                help="superclass=wordnet.synset, e.g. dog=dog.n.01; join several roots with '+', "
+                     "e.g. reptile=reptile.n.01+amphibian.n.03")
+ap.add_argument("--imagenet-other", action="store_true",
+                help="add the ImageNet-1k class names that are not birds, dogs, reptiles or amphibians "
+                     "to the 'other' vocabulary (needs open_clip)")
 ap.add_argument("--llm-siblings")
 ap.add_argument("--n-other", type=int, default=3000)
 ap.add_argument("--seed", type=int, default=0)
@@ -41,7 +46,7 @@ for pkg in ("wordnet", "omw-1.4"):
         pass
 from nltk.corpus import wordnet as wn
 
-roots = dict(r.split("=") for r in a.roots)
+roots = {k: v.split("+") for k, v in (r.split("=") for r in a.roots)}
 df = pd.read_csv(a.train_manifest)
 known = {s: sorted({display_name(n) for n in df[df[a.super_col].astype(str) == s][a.sub_col].astype(str)})
          for s in roots}
@@ -51,8 +56,7 @@ def closure(syn):
     return set(syn.closure(lambda s: s.hyponyms())) | {syn}
 
 
-root_syn = {s: wn.synset(r) for s, r in roots.items()}
-root_closure = {s: closure(r) for s, r in root_syn.items()}
+root_closure = {s: set().union(*[closure(wn.synset(r)) for r in rs]) for s, rs in roots.items()}
 all_root_syns = set().union(*root_closure.values())
 
 
@@ -99,6 +103,20 @@ for p in pool:
 rnd = random.Random(a.seed)
 leaves = sorted(leaves)
 vocab["other"] = rnd.sample(leaves, min(a.n_other, len(leaves)))
+if a.imagenet_other:
+    # ImageNet-1k class indices of birds, amphibians + reptiles, and dogs. Names are matched by index
+    # because the curated ImageNet names differ from the WordNet lemmas (e.g. "Japanese Chin").
+    seen_ranges = [(7, 24), (25, 68), (80, 100), (127, 146), (151, 268)]
+    try:
+        from open_clip.zero_shot_metadata import IMAGENET_CLASSNAMES as inet
+    except Exception as e:  # pragma: no cover
+        inet = []
+        print("  --imagenet-other skipped (open_clip not importable):", e)
+    in_seen = lambda i: any(lo <= i <= hi for lo, hi in seen_ranges)
+    extra = sorted({display_name(n) for i, n in enumerate(inet) if not in_seen(i)}
+                   - {display_name(n) for i, n in enumerate(inet) if in_seen(i)})
+    vocab["other"] = sorted(set(vocab["other"]) | set(extra))
+    print(f"  added {len(extra)} ImageNet-1k class names to 'other'")
 os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
 json.dump(vocab, open(a.out, "w"), indent=1)
 print(f"other: {len(vocab['other'])} nouns. wrote {a.out}")

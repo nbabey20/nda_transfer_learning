@@ -14,11 +14,28 @@ def sim_counts(n_seen, n_near, n_far, shares=SHARES):
     return tuple(int(min(a, round(N * s))) for a, s in zip((n_seen, n_near, n_far), shares))
 
 
-def split_external(ext, seed=0):
-    """Half for (optional) far-gate training, half for validation only."""
+def split_external(ext, seed=0, groups=None):
+    """Half for far-gate training, half for validation only.
+
+    With `groups` (the category of every external image) the split is by category, so the
+    far-novel validation images come from categories the far gate never trained on. Without
+    groups the split is by image and validation shares categories with training: the far-novel
+    validation numbers are then optimistic."""
     if ext is None:
         return None, None
-    perm = np.random.default_rng(seed).permutation(len(ext))
+    rng = np.random.default_rng(seed)
+    if groups is not None and len(groups) == len(ext) and len(np.unique(groups)) >= 2:
+        groups = np.asarray(groups)
+        cats = rng.permutation(np.unique(groups))
+        in_a, n_a = [], 0
+        for c in cats[:-1]:                 # always leave at least one category for validation
+            if n_a >= len(ext) / 2:
+                break
+            in_a.append(c)
+            n_a += int((groups == c).sum())
+        a = np.isin(groups, in_a)
+        return ext[a], ext[~a]
+    perm = rng.permutation(len(ext))
     h = len(ext) // 2
     return ext[perm[:h]], ext[perm[h:]]
 
@@ -31,7 +48,7 @@ def outer_validation(method, data, ext, ctx, n_outer=3, seed=0, verbose=True):
     rng = np.random.default_rng(seed)
     S, K = data.S, data.K
     fold = split_subclasses(data.parent, n_outer, rng, data.kept)
-    ext_a, ext_b = split_external(ext, seed)
+    ext_a, ext_b = split_external(ext, seed, getattr(ctx, "ext_groups", None))
     results = []
     for f in range(n_outer):
         held = fold == f
@@ -97,6 +114,20 @@ def summarize(results, eps=None):
     m = evaluate(Ps, Pb, ys, yb)
     m.update(stratum_acc(Pb, Ps, yb, ys, st))
     m["eps_super"], m["eps_sub"] = eps
+    # AUROC of the two novelty decisions on the simulated mixture
+    from sklearn.metrics import roc_auc_score
+    far, known_super = st == 2, st < 2
+    if far.any() and known_super.any():
+        m["far_auroc"] = float(roc_auc_score(far, Ps[:, -1]))
+    if (st == 0).any() and (st == 1).any():
+        m["near_auroc"] = float(roc_auc_score(st[known_super] == 1, Pb[known_super, -1]))
+    # model diagnostics (e.g. held-out-class gate checks, priors used), averaged over folds
+    keys = sorted(set().union(*[set(r["info"]) for r in results]))
+    for k in keys:
+        vals = [float(r["info"][k]) for r in results
+                if k in r["info"] and not isinstance(r["info"][k], bool)]
+        if vals:
+            m[f"diag_{k}"] = float(np.nanmean(vals))
     S = Ps.shape[1] - 1
     per_super = sub_acc_by_super(Pb, ys, yb, S)
     return m, per_super

@@ -13,6 +13,13 @@ run:
   out_dir: results/siglip2
   n_outer: 3                  # outer folds of the simulated test mixture
   seed: 0
+  select_by: super_acc        # metric that picks the version to submit (the leaderboard ranks by superclass accuracy)
+
+# What the course allows (see configs/real.yaml for the released data).
+permissions:
+  test_prior: true            # EM estimate of the novel shares from unlabeled test images (V3_em, V4_em)
+  external_training: true     # external categories may train the far gate
+  test_discriminator: false   # train-vs-test discriminator on the test images (V5)
 
 # Overrides for MethodCfg (all optional)
 method:
@@ -20,7 +27,6 @@ method:
   gate_C: 1.0
   knn_k: 5
   # far_prior / near_prior default to the values derived from the handout (0.283 / 0.704).
-  # use_ext_for_far: false   # set false until the TA confirms external images may TRAIN the far gate
 
 ablation:
   encoders: [siglip2, dinov3, bioclip2]
