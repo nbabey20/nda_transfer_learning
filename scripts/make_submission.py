@@ -2,8 +2,14 @@
 """Fit one version on ALL training data, predict the test set, write the submission files.
 
   python scripts/make_submission.py --config configs/default.yaml --version V3 --out submissions/v3
+  python scripts/make_submission.py --config configs/real.yaml --version auto --out submissions/best
+
+--version auto takes the version run_validation.py selected (selection.json in run.out_dir).
+With data.class_index set (written by prepare_data.py) the leaderboard file submission.csv is written:
+image, superclass_index, subclass_index, using the indices of the released mapping files.
 """
 import argparse
+import json
 import os
 import sys
 
@@ -12,11 +18,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np
 import pandas as pd
 
-from hoc.config import MethodCfg
 from hoc.data import load_test
 from hoc.methods import Context, make_versions
 from hoc.metrics import evaluate
-from hoc.runner import load_cfg, load_world
+from hoc.runner import load_cfg, load_world, method_setup
+from hoc.submission import check_submission
 from hoc.tree import mix_uniform
 from hoc.validate import outer_validation, tune_eps
 
@@ -30,10 +36,19 @@ args = ap.parse_args()
 cfg = load_cfg(args.config)
 dcfg, rcfg = cfg["data"], cfg.get("run", {})
 seed = rcfg.get("seed", 0)
-base = MethodCfg(**cfg.get("method", {}), seed=seed) if cfg.get("method") else MethodCfg(seed=seed)
-data, ext, text = load_world(dcfg)
-ctx = Context(text)
-method = make_versions(base, have_text=text is not None)[args.version]
+base, perms = method_setup(cfg)
+data, ext, text, groups = load_world(dcfg)
+ctx = Context(text, groups)
+if args.version == "auto":
+    sel = json.load(open(os.path.join(rcfg.get("out_dir", "results"), "selection.json")))
+    args.version = sel["best"]
+    print(f"version selected by validation {sel['metric']}: {args.version}")
+versions = make_versions(base, have_text=text is not None, allow_test_prior=perms["test_prior"],
+                         allow_test_discriminator=perms["test_discriminator"])
+if args.version not in versions:
+    sys.exit(f"version {args.version} is not available (have: {', '.join(versions)}). "
+             f"Check the text bank and the permissions block of the config.")
+method = versions[args.version]
 
 if args.eps == "auto":
     print("tuning uniform-mixing weights on the simulated test mixture ...")
@@ -64,6 +79,25 @@ probs.to_csv(os.path.join(args.out, "probabilities.csv"), index=False)
 np.savez_compressed(os.path.join(args.out, "probabilities.npz"), P_super=Ps, P_sub=Pb, ids=ids,
                     super_labels=sup_lab, sub_labels=sub_lab)
 print(f"wrote {args.out}/predictions.csv, probabilities.csv, probabilities.npz")
+
+ci_path = dcfg.get("class_index")
+if ci_path and os.path.exists(ci_path):
+    ci = json.load(open(ci_path))
+    sup_idx = np.array([ci["super"][n] for n in data.super_names] + [ci["novel_super"]])
+    sub_idx = np.array([ci["sub"][n] for n in data.sub_names] + [ci["novel_sub"]])
+    lb = pd.DataFrame({"image": ids, "superclass_index": sup_idx[Ps.argmax(1)],
+                       "subclass_index": sub_idx[Pb.argmax(1)]})
+    lb.to_csv(os.path.join(args.out, "submission.csv"), index=False)
+    print(f"wrote {args.out}/submission.csv ({len(lb)} rows: image, superclass_index, subclass_index)")
+    problems = check_submission(lb, ci["novel_super"], ci["novel_sub"], dcfg.get("expected_test_rows"), ids)
+    if problems:
+        print("FORMAT PROBLEMS (fix before uploading):")
+        for p in problems:
+            print("  -", p)
+    else:
+        print("format check passed. This file has NOT been uploaded; submitting is a manual step.")
+else:
+    print("no data.class_index in the config: leaderboard file not written (run scripts/prepare_data.py)")
 print(f"predicted shares: seen sub {np.mean(Pb.argmax(1) < data.K):.3f}, "
       f"novel super {np.mean(Ps.argmax(1) == data.S):.3f}  (test mixture says 0.213 / 0.283)")
 

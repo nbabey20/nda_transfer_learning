@@ -10,6 +10,8 @@ torch>=2.1
 torchvision>=0.16
 pillow>=9.0
 open_clip_torch>=2.29      # SigLIP 2, BioCLIP 2, EVA-CLIP, CLIP B/32
-transformers>=4.56         # DINOv3
+transformers>=4.56         # DINOv3, and the SigLIP 2 tokenizer used by open_clip
+sentencepiece
+protobuf
 # vocabulary building only (scripts/build_vocab.py)
 nltk>=3.8

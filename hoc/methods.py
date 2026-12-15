@@ -7,7 +7,7 @@ import numpy as np
 from .backbone import Backbone
 from .config import SHARES, MethodCfg
 from .folds import match_counts, split_subclasses, val_split
-from .gates import Gate, select
+from .gates import Gate, cv_report, select
 from .heads import FlatHeads
 from .priors import em_prior
 from .trans import crossfit_density_ratio
@@ -18,8 +18,9 @@ from .utils import logit, sigmoid, softmax
 class Context:
     """Shared state: optional text bank and a memo cache so ablations reuse fitted heads/scores."""
 
-    def __init__(self, text=None):
+    def __init__(self, text=None, ext_groups=None):
         self.text = text
+        self.ext_groups = ext_groups   # category of every external image (validation splits by category)
         self.cache = {}
 
     def backbone(self, data, active, cfg):
@@ -159,7 +160,7 @@ class TreeModel:
         S = data.S
         self.bb = ctx.backbone(data, list(range(S)), cfg)
         self.valid_sub = np.r_[data.kept, True]
-        self.info = {}
+        self.info, self.train_info = {}, {}
         need_text = "text" in cfg.evidence
         if need_text and ctx.text is None:
             raise RuntimeError("evidence 'text' needs a text bank (text.npz + vocab.json for this encoder).")
@@ -205,9 +206,13 @@ class TreeModel:
             if cfg.transductive:
                 Fp, _ = self._stack(acc[s], ev_plain)
                 self.near_plain[s] = Gate(ev_plain, cfg.gate_C).fit(Fp, y)
+        # each gate scored on subclasses it was not trained on (leave-one-fold-out)
+        rep_near = [cv_report(acc[s], ev, cfg.gate_C, cfg.near_prior) for s in range(S)]
+        self.train_info["near_auroc_cv"] = float(np.nanmean([a for a, _ in rep_near]))
+        self.train_info["near_acc_cv"] = float(np.nanmean([b for _, b in rep_near]))
 
         # ---- far gate: leave one superclass out (+ external images)
-        far_acc = []
+        far_acc, far_masks = [], []
         for t in range(S):
             active = [a for a in range(S) if a != t]
             rows = np.isin(data.y_super, active)
@@ -216,20 +221,28 @@ class TreeModel:
             bb_t = ctx.backbone(d_tr, active, cfg)
             neg = data.X[val]
             pos = data.X[data.y_super == t]
+            pos_ext = np.zeros(len(pos), dtype=bool)
             if ext is not None and cfg.use_ext_for_far:
                 pos = np.vstack([pos, ext])
+                pos_ext = np.r_[pos_ext, np.ones(len(ext), dtype=bool)]
             if cfg.match_prior:
                 nn, npos = match_counts(len(neg), len(pos), cfg.far_prior)
                 neg = neg[rng_sub.choice(len(neg), nn, replace=False)]
-                pos = pos[rng_sub.choice(len(pos), npos, replace=False)]
+                sel = rng_sub.choice(len(pos), npos, replace=False)
+                pos, pos_ext = pos[sel], pos_ext[sel]
             Q = np.vstack([neg, pos])
             y = np.r_[np.zeros(len(neg)), np.ones(len(pos))]
             feats = _far_feats(ctx, bb_t, Q, self.scale)
             if cfg.transductive:
                 feats["trans"], _, _ = crossfit_density_ratio(d_tr.X, Q, l2=cfg.trans_l2, seed=cfg.seed)
             far_acc.append((feats, y))
+            far_masks.append(np.r_[np.ones(len(neg), dtype=bool), ~pos_ext])
         F, y = self._stack(far_acc, ev)
         self.far_gate = Gate(ev, cfg.gate_C).fit(F, y)
+        # far gate scored on a superclass it was not trained on; external images do not count
+        # towards the score, so this is measured on competition-style images only
+        self.train_info["far_auroc_cv"], self.train_info["far_acc_cv"] = cv_report(
+            far_acc, ev, cfg.gate_C, cfg.far_prior, far_masks)
         if cfg.transductive:
             Fp, _ = self._stack(far_acc, ev_plain)
             self.far_plain = Gate(ev_plain, cfg.gate_C).fit(Fp, y)
@@ -256,7 +269,7 @@ class TreeModel:
         S, K, n = data.S, data.K, len(X)
         p = softmax(bb.heads.super_logits(X))
         q = bb.heads.q_full(X, K)
-        self.info = {}
+        self.info = dict(self.train_info)
         if not cfg.use_gates:
             pi0 = np.full(n, cfg.far_prior)
             nu = np.full((n, S), cfg.near_prior)
@@ -307,7 +320,13 @@ class TreeMethod:
         return TreeModel(self.cfg, data, ctx, ext)
 
 
-def make_versions(base: MethodCfg = None, have_text=True):
+def make_versions(base: MethodCfg = None, have_text=True, allow_test_prior=True,
+                  allow_test_discriminator=False):
+    """allow_test_prior: unlabeled test images may be used to ESTIMATE the novel shares (EM on the
+    gate outputs; no model is trained on them). Adds V3_em / V4_em.
+    allow_test_discriminator: a train-versus-test discriminator may be TRAINED on the unlabeled test
+    images (the transductive score). Adds V5. This is a broader use of the test images than
+    estimating a prior, so it has its own switch and is off by default."""
     b = base or MethodCfg()
     v = {
         "R_always_novel": ConstMethod("novel", b),
@@ -317,10 +336,13 @@ def make_versions(base: MethodCfg = None, have_text=True):
         "V2": TreeMethod(b.but(use_gates=False)),
         "V3": TreeMethod(b.but(evidence=("conf", "dist"))),
     }
+    top = ("conf", "dist", "text") if have_text else ("conf", "dist")
     if have_text:
-        v["V4"] = TreeMethod(b.but(evidence=("conf", "dist", "text")))
-        v["V5"] = TreeMethod(b.but(evidence=("conf", "dist", "text", "trans"),
-                                   prior_mode="em", match_prior=True))
-    else:
-        v["V5"] = TreeMethod(b.but(evidence=("conf", "dist", "trans"), prior_mode="em", match_prior=True))
+        v["V4"] = TreeMethod(b.but(evidence=top))
+    if allow_test_prior:
+        v["V3_em"] = TreeMethod(b.but(evidence=("conf", "dist"), prior_mode="em"))
+        if have_text:
+            v["V4_em"] = TreeMethod(b.but(evidence=top, prior_mode="em"))
+    if allow_test_discriminator:
+        v["V5"] = TreeMethod(b.but(evidence=top + ("trans",), prior_mode="em", match_prior=True))
     return v
