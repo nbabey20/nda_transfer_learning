@@ -1,0 +1,39 @@
+{
+ "time_utc": "2026-12-16T20:21:22+00:00",
+ "config_path": "configs/v2.yaml",
+ "version": "V4",
+ "git_commit": null,
+ "encoders": [
+  "dfn_h14",
+  "dinov2_l14"
+ ],
+ "evidence": [
+  "conf",
+  "dist",
+  "dist2",
+  "text"
+ ],
+ "mixing_weights": [
+  0.0,
+  0.0
+ ],
+ "n_train": 6288,
+ "n_external_train": 11100,
+ "n_test": 11180,
+ "permissions": {
+  "test_prior": false,
+  "external_training": true,
+  "test_discriminator": false
+ },
+ "gate_diagnostics": {
+  "near_auroc_cv": 0.9659901879659337,
+  "near_acc_cv": 0.9033973301092676,
+  "far_auroc_cv": 1.0,
+  "far_acc_cv": 0.9998747644797845,
+  "far_prior_used": 0.2826,
+  "near_prior_used[0]": 0.7037914691943128,
+  "near_prior_used[1]": 0.7037914691943128,
+  "near_prior_used[2]": 0.7037914691943128
+ },
+ "submission_sha256": "ce04b8fb6bb9f98cbf825a1aeb6d05c364e71b16bb814d29b571c048ff08e23e"
+}

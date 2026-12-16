@@ -15,3 +15,5 @@ sentencepiece
 protobuf
 # vocabulary building only (scripts/build_vocab.py)
 nltk>=3.8
+# figures only (scripts/make_figures.py)
+matplotlib>=3.7

@@ -138,12 +138,14 @@ def test_external_split_by_category():
 
 def test_versions_follow_permissions():
     names = lambda **kw: set(make_versions(MethodCfg(), have_text=True, **kw))
-    assert {"V3_em", "V4_em"} <= names() and "V5" not in names()
-    assert not ({"V3_em", "V4_em", "V5"} & names(allow_test_prior=False))
+    # course ruling: by default nothing that uses the test images exists
+    assert not ({"V3_em", "V4_em", "V5"} & names())
+    assert {"V3_em", "V4_em"} <= names(allow_test_prior=True) and "V5" not in names(allow_test_prior=True)
     assert "V5" in names(allow_test_discriminator=True)
     from hoc.runner import method_setup
     base, perms = method_setup({"permissions": {"external_training": False}})
-    assert base.use_ext_for_far is False and perms["test_prior"] is True
+    assert base.use_ext_for_far is False
+    assert perms["test_prior"] is False and perms["test_discriminator"] is False
     assert method_setup({})[0].use_ext_for_far is True
 
 
@@ -217,3 +219,44 @@ def test_check_submission_format():
     assert any("novel superclass" in p for p in check_submission(inconsistent, 3, 87))
     dup = ok.assign(image=["0.jpg", "0.jpg", "2.jpg"])
     assert any("duplicated" in p for p in check_submission(dup, 3, 87))
+
+
+def test_two_encoders_blocks_and_second_distance(tmp_path):
+    """Two encoders: concatenated for the heads, separate distance scores, text scores from the
+    encoder that has a text tower."""
+    from hoc.runner import load_world
+    out = str(tmp_path / "syn2")
+    cfg = make_synthetic(out, n_train_img=40, n_test=600)
+    d = cfg["data"]
+    src = emb_dir(d)
+    dst = os.path.join(d["cache_dir"], "second")
+    os.makedirs(dst)
+    rng = np.random.default_rng(0)
+    R = np.linalg.qr(rng.normal(size=(64, 64)))[0][:, :48]           # a different 48-d view of the images
+    for split in ("train", "test", "external"):
+        X = np.load(os.path.join(src, f"{split}.npy"))
+        np.save(os.path.join(dst, f"{split}.npy"), (X @ R + 0.05 * rng.normal(size=(len(X), 48))).astype(np.float32))
+    d2 = {**d, "encoders": ["synthetic", "second"]}
+    d2.pop("encoder")
+    data, ext, text, groups, ext_val = load_world(d2, verbose=False)
+    assert [b[0] for b in data.blocks] == ["synthetic", "second"] and data.X.shape[1] == 64 + 48
+    assert np.allclose(np.linalg.norm(data.X, axis=1), 1.0, atol=1e-4)
+    assert text is not None and text.block == (0, 64) and ext.shape[1] == 112 and ext_val is None
+    ctx = Context(text, groups)
+    v = make_versions(MethodCfg(class_balanced=True), have_text=True, n_blocks=2)
+    assert v["V4"].cfg.evidence == ("conf", "dist", "dist2", "text")
+    model = v["V4"].fit(data, ext, ctx)
+    f = model.bb.far_feats(data.X[:20])
+    assert {"knn", "maha", "knn2", "maha2"} <= set(f)
+    m, _ = summarize(outer_validation(v["V4"], data, ext, ctx, 3, 0, verbose=False))
+    assert m["super_acc"] > 0.6 and m["sub_acc"] > 0.6
+    # a separate far-novel validation set: the method then trains on ALL of `ext`
+    m2, _ = summarize(outer_validation(v["V3"], data, ext, Context(text, groups, ext_val=ext[:300]), 3, 0, verbose=False))
+    assert 0.0 <= m2["super_acc_unseen"] <= 1.0
+
+
+def test_class_balanced_weights():
+    from hoc.heads import class_weights
+    y = np.array([0, 0, 0, 1])
+    w = class_weights(y, True)
+    assert np.isclose(w[y == 0].sum(), w[y == 1].sum()) and class_weights(y, False) is None

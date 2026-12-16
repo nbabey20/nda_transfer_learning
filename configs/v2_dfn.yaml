@@ -1,0 +1,36 @@
+# Architecture v2, single-encoder variant ("v2-dfn"): ladder row A2 with the v2 vocabulary.
+# One frozen encoder, DFN-5B CLIP ViT-H/14. Gates on confidence, distance and text scores from the
+# full WordNet animal vocabulary. Far gate trained on Tiny ImageNet classes outside the seen
+# superclasses. The ladder showed this variant has the best overall subclass accuracy on validation.
+data:
+  encoders: [dfn_h14]
+  tag: ""
+  cache_dir: cache
+  train_manifest: data/train.csv
+  test_manifest: data/test.csv
+  test_labels: null
+  class_index: data/class_index.json
+  expected_test_rows: 11180
+  vocab: vocab/vocab_v2.json
+  external_name: ext_tin                         # embeddings file cache/<encoder>/ext_tin.npy
+  external_manifest: external_tin/external.csv   # `category` column: validation holds out whole categories
+  columns: {path: path, superclass: superclass, subclass: subclass, id: id}
+
+run:
+  out_dir: results/v2_dfn
+  n_outer: 3
+  seed: 0
+  select_by: super_acc
+
+# Course ruling: test images are used for nothing except producing the submitted predictions.
+permissions:
+  test_prior: false
+  external_training: true
+  test_discriminator: false
+
+method:
+  head_l2: 0.001
+  gate_C: 1.0
+  knn_k: 5
+  class_balanced: false
+

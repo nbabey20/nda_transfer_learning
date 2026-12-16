@@ -12,18 +12,38 @@ seconds per head.
 | V2 | tree output, both gates fixed at the test priors (no novelty detection) |
 | V3 | tree output, trained gates on confidence + distance scores, prior-corrected |
 | V4 | V3 + text-vocabulary scores (sibling mass per superclass, "other" mass) |
-| V3_em, V4_em | V3 / V4 with the novel shares estimated by EM on the unlabeled test images. Needs `permissions.test_prior` |
-| V5 | V4_em + transductive train-vs-test density-ratio score. Needs `permissions.test_discriminator` (off by default) |
+| V3_em, V4_em, V5 | variants that read the unlabeled test images. Disabled: the course does not allow it |
+
+## Two architectures
+
+`experiments/README.md` is the record of both, with their results. In short:
+
+* **v1** (`configs/v1.yaml`, first leaderboard submission): one encoder, SigLIP 2 ViT-B/16; far gate trained on
+  CIFAR-100 images.
+* **v2** (`configs/v2.yaml`): two encoders, DFN-5B CLIP ViT-H/14 and DINOv2 ViT-L/14. The heads train on the
+  concatenated embedding; the gates get distance scores from each encoder separately (`dist`, `dist2`) plus text
+  scores from the CLIP model. Far gate trained on Tiny ImageNet classes outside the seen superclasses; "other"
+  vocabulary = every WordNet animal name outside them; class-balanced heads.
+
+`--ablate ladder` runs the rows listed under `ladder:` in the config, one change per row from v1 to v2.
+
+* **v2-dfn** (`configs/v2_dfn.yaml`, second leaderboard submission): v2 with the DFN encoder only. The ladder showed
+  the DINOv2 distance scores lowered overall subclass accuracy, so this is the version we submitted.
+
+`scripts/analyze_gate_shift.py` checks why (it compares gate inputs between training and deployment conditions, on
+training data only). `scripts/make_figures.py` draws the report figures from the tables in `experiments/`.
 
 ## Permissions and the selection metric
 
-The `permissions` block of the config records what the course allows; it decides which versions exist.
+Course ruling (16 Dec): test images may be used for nothing except producing the submitted predictions; outside
+datasets may be used. The `permissions` block of each config records this and decides which versions exist.
 
-* `test_prior: true`: unlabeled test images may be used to **estimate the share of novel classes** (EM on the
-  gate outputs; nothing is trained on the test images). Enables V3_em / V4_em and the `em` row of the prior ablation.
-* `external_training: true`: external image categories may **train** the novel-superclass gate, not only validate it.
-* `test_discriminator: false`: training a train-vs-test discriminator on the test images (V5). This is a broader
-  use of the test images than estimating a prior, so it has its own switch. Ask before turning it on.
+* `test_prior: false`: estimating the share of novel classes from unlabeled test images (EM) is not allowed, so
+  V3_em / V4_em and the `em` row of the prior ablation do not exist.
+* `external_training: true`: outside datasets may **train** the novel-superclass gate.
+* `test_discriminator: false`: training anything on the test images (V5) is not allowed.
+
+The test set is read in one place only, `scripts/make_submission.py`, after the model is fitted.
 
 `run.select_by: super_acc`: the leaderboard ranks by superclass accuracy, so `run_validation.py` picks the version
 with the best simulated superclass accuracy and writes it to `selection.json`; `make_submission.py --version auto`
@@ -150,37 +170,57 @@ Read these numbers with the following in mind.
 
 ## Running on Google Cloud
 
-Only embedding extraction benefits from a GPU (minutes on a T4; it also ran in minutes on an Apple-silicon laptop).
-Heads, gates and validation are CPU work that finishes in about a minute.
+Only embedding extraction benefits from a GPU (minutes on a T4 or L4; it also ran in minutes on an Apple-silicon
+laptop). Heads, gates and validation are CPU work that finishes in about a minute.
+
+Four things specific to this project under the columbia.edu organization:
+
+* **Billing.** The project must be linked to the "Billing Account for Education" (Billing -> My projects -> Change
+  billing). On the free-trial account GPUs and quota increases are refused.
+* **GPU quota.** "GPUs (all regions)" starts at 0; request 1 under IAM & Admin -> Quotas.
+* **No external IP addresses.** An organization policy forbids them on VMs. Create the VM with `--no-address`, give
+  the region a Cloud NAT gateway for outbound internet, and connect with `--tunnel-through-iap`.
+* **12 CPUs in total** (`CPUS_ALL_REGIONS`), so the largest usable GPU machines are `g2-standard-12` (L4) and
+  `n1-standard-8` (T4). GPUs are often out of stock in a region ("ZONE_RESOURCE_POOL_EXHAUSTED"); the NAT gateway
+  must be in the same region as the VM, so try another region with its own gateway. `gcloud auth login` has to be
+  repeated about once a day.
 
 ```bash
-# once, on your laptop: install the gcloud CLI (https://cloud.google.com/sdk/docs/install), then
-gcloud auth login
-gcloud config set project <PROJECT_ID>            # the project your education credits are attached to
-gcloud services enable compute.googleapis.com
+P=<PROJECT_ID>; Z=us-central1-b; R=us-central1
+gcloud auth login && gcloud config set project $P
 
-# create the VM. A GPU needs quota: console -> IAM & Admin -> Quotas -> "GPUs (all regions)" >= 1
-gcloud compute instances create nndl-train --zone=us-central1-a \
-  --machine-type=n1-standard-8 --accelerator=type=nvidia-tesla-t4,count=1 \
-  --image-family=pytorch-latest-gpu --image-project=deeplearning-platform-release \
-  --maintenance-policy=TERMINATE --metadata=install-nvidia-driver=True --boot-disk-size=100GB
-# no GPU quota: drop the --accelerator line, use --machine-type=c2-standard-16 --image-family=pytorch-latest-cpu
-# image family not found: gcloud compute images list --project=deeplearning-platform-release --no-standard-images
+# outbound internet for VMs without an external address
+gcloud compute routers create nndl-router --network default --region $R
+gcloud compute routers nats create nndl-nat --router nndl-router --region $R \
+    --auto-allocate-nat-external-ips --nat-all-subnet-ip-ranges
+
+# the VM: L4 GPU, PyTorch image, stops itself after 3 hours whatever happens.
+# T4 instead: --machine-type n1-standard-8 --accelerator type=nvidia-tesla-t4,count=1
+# "ZONE_RESOURCE_POOL_EXHAUSTED" means that zone has no free GPU of that type: try another zone or type.
+# image families: gcloud compute images list --project deeplearning-platform-release --no-standard-images
+gcloud compute instances create nndl-train --zone $Z --machine-type g2-standard-8 \
+    --accelerator type=nvidia-l4,count=1 --maintenance-policy TERMINATE --metadata install-nvidia-driver=True \
+    --image-family pytorch-2-9-cu129-ubuntu-2204-nvidia-580 --image-project deeplearning-platform-release \
+    --boot-disk-size 100GB --no-address --max-run-duration 3h --instance-termination-action STOP
 
 # copy code and data up (run from the folder that contains both nda_transfer_learning/ and data/)
-COPYFILE_DISABLE=1 tar --exclude=.venv --exclude=cache --exclude=results --exclude=submissions --exclude=external \
-    -czf /tmp/nndl.tgz nda_transfer_learning data
-gcloud compute scp /tmp/nndl.tgz nndl-train:~ --zone=us-central1-a
+COPYFILE_DISABLE=1 tar --exclude='nda_transfer_learning/.venv' --exclude='nda_transfer_learning/.git' \
+    --exclude='nda_transfer_learning/cache' --exclude='nda_transfer_learning/results' \
+    --exclude='nda_transfer_learning/submissions' --exclude='nda_transfer_learning/external' \
+    --exclude='nda_transfer_learning/data' -czf /tmp/nndl.tgz nda_transfer_learning data
+gcloud compute scp /tmp/nndl.tgz nndl-train:~ --zone $Z --tunnel-through-iap
 
-# connect, then on the VM:
-gcloud compute ssh nndl-train --zone=us-central1-a
+# connect, then on the VM (the image has python3 with PyTorch; there is no `python` command):
+gcloud compute ssh nndl-train --zone $Z --tunnel-through-iap
 #   tar xzf nndl.tgz && cd nda_transfer_learning
-#   pip install -r requirements.txt
-#   bash scripts/run_pipeline.sh ../data
+#   python3 -m pip install -r requirements.txt
+#   PYTHON=python3 nohup bash scripts/run_pipeline.sh ../data > ~/run.log 2>&1 &     # survives a dropped connection
 
-# back on the laptop: fetch the tables, then delete the VM so it stops spending credits
-gcloud compute scp --recurse nndl-train:~/nda_transfer_learning/results ./results_gcp --zone=us-central1-a
-gcloud compute instances delete nndl-train --zone=us-central1-a
+# back on the laptop: fetch the tables, then delete everything that costs credits
+gcloud compute scp --recurse nndl-train:~/nda_transfer_learning/results ./results_gcp --zone $Z --tunnel-through-iap
+gcloud compute instances delete nndl-train --zone $Z
+gcloud compute routers nats delete nndl-nat --router nndl-router --region $R
+gcloud compute routers delete nndl-router --region $R
 ```
 
 ## Layout

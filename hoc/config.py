@@ -12,10 +12,11 @@ class MethodCfg:
     gate_C: float = 1.0          # inverse regularisation of the logistic gates
     knn_k: int = 5
     maha_shrink: float = 0.05    # ridge, as a fraction of mean covariance diagonal
+    class_balanced: bool = False # weight every class equally when fitting the linear heads
     # gate training
     n_inner: int = 3             # subclass hold-out folds (near) / LOSO folds are always one per superclass
     val_frac: float = 0.25       # share of kept-subclass images held out as negatives
-    evidence: tuple = ("conf", "dist")   # any of conf, dist, text, trans
+    evidence: tuple = ("conf", "dist")   # any of conf, dist, dist2, text, trans
     match_prior: bool = False    # subsample gate-training data to the test prior (needed for trans)
     use_gates: bool = True       # False -> V2: constant gates at the test priors
     use_ext_for_far: bool = True # external images as far-gate positives in training

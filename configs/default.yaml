@@ -17,9 +17,9 @@ run:
 
 # What the course allows (see configs/real.yaml for the released data).
 permissions:
-  test_prior: true            # EM estimate of the novel shares from unlabeled test images (V3_em, V4_em)
-  external_training: true     # external categories may train the far gate
-  test_discriminator: false   # train-vs-test discriminator on the test images (V5)
+  test_prior: false           # EM estimate of the novel shares from unlabeled test images: not allowed by the course
+  external_training: true     # outside datasets may train the far gate: allowed
+  test_discriminator: false   # training on the unlabeled test images (V5): not allowed by the course
 
 # Overrides for MethodCfg (all optional)
 method:

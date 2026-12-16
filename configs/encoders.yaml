@@ -23,3 +23,12 @@ dinov3:                       # gated on Hugging Face: request access first
   backend: hf_dino
   model: "facebook/dinov3-vitb16-pretrain-lvd1689m"
   resolution: 224
+dfn_h14:                      # second architecture, encoder A: large vision-language model (text tower)
+  backend: open_clip
+  model: "hf-hub:apple/DFN5B-CLIP-ViT-H-14"
+  tokenizer: "ViT-H-14"
+  template: "a photo of a {}."
+dinov2_l14:                   # second architecture, encoder B: self-supervised, for fine-grained distances
+  backend: hf_dino
+  model: "facebook/dinov2-large"
+  resolution: 224

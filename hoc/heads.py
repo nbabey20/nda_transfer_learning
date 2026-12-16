@@ -4,25 +4,35 @@ from .linear import LinearHead, lbfgs_fit
 from .utils import softmax
 
 
+def class_weights(y, balanced):
+    """Per-sample weights that give every class the same total weight (None = plain mean)."""
+    if not balanced:
+        return None
+    counts = np.bincount(y)
+    return 1.0 / counts[y]
+
+
 class Heads:
     """Superclass head over the active superclasses plus one softmax head per superclass,
     trained only on the images of that superclass (so q(k|x) is a distribution over children)."""
 
-    def __init__(self, data, active, l2):
+    def __init__(self, data, active, l2, balanced=False):
         self.active = list(active)
         self.parent = data.parent
         self.K = data.K
         rows = np.isin(data.y_super, self.active)
         X, ys, yb = data.X[rows], data.y_super[rows], data.y_sub[rows]
         self.sup_map = {s: i for i, s in enumerate(self.active)}
-        self.super_head = LinearHead(l2).fit(X, np.array([self.sup_map[s] for s in ys]), len(self.active))
+        ysl = np.array([self.sup_map[s] for s in ys])
+        self.super_head = LinearHead(l2).fit(X, ysl, len(self.active), class_weights(ysl, balanced))
         self.kids, self.sub_heads = {}, {}
         for s in self.active:
             kids = np.where((data.parent == s) & data.kept)[0]
             self.kids[s] = kids
             loc = {k: i for i, k in enumerate(kids)}
             m = ys == s
-            self.sub_heads[s] = LinearHead(l2).fit(X[m], np.array([loc[k] for k in yb[m]]), len(kids))
+            ykl = np.array([loc[k] for k in yb[m]])
+            self.sub_heads[s] = LinearHead(l2).fit(X[m], ykl, len(kids), class_weights(ykl, balanced))
 
     def super_logits(self, X):
         return self.super_head.logits(X)
@@ -78,11 +88,12 @@ class ConcatHead:
 class FlatHeads:
     """V0/V1: a single flat softmax over all K subclasses; superclass probability = sum over children."""
 
-    def __init__(self, data, l2):
+    def __init__(self, data, l2, balanced=False):
         self.parent, self.K, self.S = data.parent, data.K, data.S
         self.kids = np.where(data.kept)[0]
         loc = {k: i for i, k in enumerate(self.kids)}
-        self.head = LinearHead(l2).fit(data.X, np.array([loc[k] for k in data.y_sub]), len(self.kids))
+        yl = np.array([loc[k] for k in data.y_sub])
+        self.head = LinearHead(l2).fit(data.X, yl, len(self.kids), class_weights(yl, balanced))
 
     def q_full(self, X):
         q = np.zeros((len(X), self.K))

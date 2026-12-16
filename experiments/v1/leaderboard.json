@@ -1,0 +1,13 @@
+{
+ "team": "NDA",
+ "model_name": "SigLIP2-B16 Tree V4",
+ "architecture": "v1",
+ "submitted": "2026-12-15",
+ "submission_sha256": "edcfc823ffbacaf04dc6e8525e63d206235a58ae30d1f1fcee3811df3ccc681e",
+ "leaderboard": {"super_acc": 96.23, "seen_super_acc": 98.79, "unseen_super_acc": 89.75,
+                 "sub_acc": 91.33, "seen_sub_acc": 77.49, "unseen_sub_acc": 95.07},
+ "local_validation_at_submission": {"super_acc": 98.47, "seen_super_acc": 98.4, "unseen_super_acc": 98.6,
+                                    "sub_acc": 89.8, "seen_sub_acc": 82.8, "unseen_sub_acc": 91.7},
+ "graded_submissions_used": 1,
+ "graded_submissions_allowed": 5
+}

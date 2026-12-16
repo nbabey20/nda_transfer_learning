@@ -9,3 +9,5 @@ external/
 .pytest_cache/
 *.egg-info/
 vocab/
+external_*/
+.DS_Store

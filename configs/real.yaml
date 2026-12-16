@@ -20,11 +20,12 @@ run:
   select_by: super_acc        # the leaderboard ranks by superclass accuracy
 
 # What the course allows. These decide which versions exist and what the far gate may train on.
+# Course ruling (TA, 16 Dec): test images may be used for nothing except producing the submitted
+# predictions; outside datasets may be used.
 permissions:
-  test_prior: true            # unlabeled test images may be used to estimate the share of novel classes (EM): V3_em, V4_em
-  external_training: true     # external image categories may train the novel-superclass gate, not only validate it
-  test_discriminator: false   # training a train-vs-test discriminator on the test images (V5). Not covered by the
-                              # question that was asked about estimating the novel share; ask before turning it on.
+  test_prior: false           # estimating the novel shares from unlabeled test images (EM): not allowed
+  external_training: true     # outside datasets may train the novel-superclass gate: allowed
+  test_discriminator: false   # training anything on the unlabeled test images (V5): not allowed
 
 method:
   head_l2: 0.001

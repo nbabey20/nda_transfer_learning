@@ -34,7 +34,8 @@ ap.add_argument("--path-col", default="path")
 ap.add_argument("--train-manifest")
 ap.add_argument("--super-col", default="superclass")
 ap.add_argument("--sub-col", default="subclass")
-ap.add_argument("--vocab")
+ap.add_argument("--vocab", nargs="+", help="one or more vocabulary files (text split)")
+ap.add_argument("--out-name", help="file name for the embeddings, e.g. ext_tin (default: the split name)")
 ap.add_argument("--cache", default="cache")
 ap.add_argument("--tag", default="")
 ap.add_argument("--resolution", type=int, help="override upsampling target (open_clip: force_image_size)")
@@ -43,6 +44,8 @@ ap.add_argument("--batch", type=int, default=128)
 ap.add_argument("--workers", type=int, default=0 if sys.platform == "darwin" else 4,
                 help="data-loader workers (0 on macOS, where worker processes would re-run this script)")
 ap.add_argument("--device", help="cuda | mps | cpu (default: the best one available)")
+ap.add_argument("--amp", action="store_true",
+                help="half-precision inference on CUDA (about 3x faster on a T4; use it for every split of an encoder)")
 args = ap.parse_args()
 
 import torch
@@ -69,7 +72,7 @@ def load_encoder():
         kw = {"force_image_size": args.resolution} if args.resolution else {}
         model, _, tf = open_clip.create_model_and_transforms(spec["model"], pretrained=spec.get("pretrained"), **kw)
         model = model.to(dev).eval()
-        tok = open_clip.get_tokenizer(spec["model"])
+        tok = open_clip.get_tokenizer(spec.get("tokenizer", spec["model"]))
 
         def enc_img(x):
             return model.encode_image(x)
@@ -109,8 +112,8 @@ if args.split == "text":
     if args.train_manifest:
         df = pd.read_csv(args.train_manifest)
         names |= {display_name(n) for n in df[args.sub_col].astype(str).unique()}
-    if args.vocab:
-        v = json.load(open(args.vocab))
+    for vpath in args.vocab or []:
+        v = json.load(open(vpath))
         for lst in v["siblings"].values():
             names |= {display_name(e["name"]) for e in lst}
         names |= {display_name(n) for n in v["other"]}
@@ -144,9 +147,12 @@ dl = torch.utils.data.DataLoader(DS(), batch_size=args.batch, num_workers=args.w
 out = []
 with torch.no_grad():
     for a, b in dl:
-        e = unit(enc_img(a.to(dev))) + unit(enc_img(b.to(dev)))
+        with torch.autocast("cuda", dtype=torch.float16, enabled=args.amp and dev == "cuda"):
+            ea, eb = enc_img(a.to(dev)), enc_img(b.to(dev))
+        e = unit(ea) + unit(eb)
         out.append(unit(e).cpu().numpy())
         print(f"\r{sum(len(o) for o in out)}/{len(df)}", end="", flush=True)
 X = np.vstack(out).astype(np.float32)
-np.save(os.path.join(out_dir, f"{args.split}.npy"), X)
-print(f"\nwrote {out_dir}/{args.split}.npy {X.shape}")
+out_name = args.out_name or args.split
+np.save(os.path.join(out_dir, f"{out_name}.npy"), X)
+print(f"\nwrote {out_dir}/{out_name}.npy {X.shape}")

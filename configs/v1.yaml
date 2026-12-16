@@ -1,0 +1,33 @@
+# Architecture v1 (the first leaderboard submission, "SigLIP2-B16 Tree V4").
+# One encoder (SigLIP 2 ViT-B/16); far gate trained on CIFAR-100 external images; vocabulary v1.
+data:
+  encoder: siglip2
+  tag: ""
+  cache_dir: cache
+  train_manifest: data/train.csv
+  test_manifest: data/test.csv
+  test_labels: null
+  class_index: data/class_index.json
+  expected_test_rows: 11180
+  vocab: vocab/vocab_v1.json
+  external_name: ext_cifar                       # embeddings file cache/<encoder>/ext_cifar.npy
+  external_manifest: external_cifar/external.csv
+  columns: {path: path, superclass: superclass, subclass: subclass, id: id}
+
+run:
+  out_dir: results/v1
+  n_outer: 3
+  seed: 0
+  select_by: super_acc
+
+# Course ruling: test images are used for nothing except producing the submitted predictions.
+permissions:
+  test_prior: false
+  external_training: true
+  test_discriminator: false
+
+method:
+  head_l2: 0.001
+  gate_C: 1.0
+  knn_k: 5
+  class_balanced: false

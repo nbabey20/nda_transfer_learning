@@ -18,7 +18,10 @@ from .utils import display_name
 
 
 class TextBank:
-    def __init__(self, npz_path, vocab_path, sub_names, parent, super_names):
+    def __init__(self, npz_path, vocab_path, sub_names, parent, super_names, block=None):
+        """block = (first column, last column + 1) of the text encoder's image embedding inside the
+        (possibly concatenated) image vectors; None when the whole vector is that encoder's."""
+        self.block = block
         z = np.load(npz_path, allow_pickle=False)
         names = [str(n) for n in z["names"]]
         T = z["emb"].astype(np.float32)
@@ -45,6 +48,12 @@ class TextBank:
         self.default_scale = 50.0
 
     # ------------------------------------------------------------------ helpers
+    def _img(self, X):
+        if self.block is None:
+            return X
+        Z = np.asarray(X[:, self.block[0]:self.block[1]], dtype=np.float32)
+        return Z / np.maximum(np.linalg.norm(Z, axis=1, keepdims=True), 1e-12)
+
     def fit_scale(self, X, y_sub, kept, max_n=5000, seed=0):
         """Temperature of image-to-name similarities, fitted on the training images (closed-set CE)."""
         kept_ids = np.where(kept)[0]
@@ -52,7 +61,7 @@ class TextBank:
         rng = np.random.default_rng(seed)
         if len(rows) > max_n:
             rows = rng.choice(rows, max_n, replace=False)
-        sims = X[rows] @ self.T[self.sub_idx[kept_ids]].T
+        sims = self._img(X[rows]) @ self.T[self.sub_idx[kept_ids]].T
         loc = {k: i for i, k in enumerate(kept_ids)}
         y = np.array([loc[k] for k in y_sub[rows]])
 
@@ -73,7 +82,7 @@ class TextBank:
         Tm = self.T[idx]
         out = np.empty(len(X))
         for i in range(0, len(X), chunk):
-            out[i:i + chunk] = logsumexp(scale * (X[i:i + chunk] @ Tm.T), axis=1)
+            out[i:i + chunk] = logsumexp(scale * (self._img(X[i:i + chunk]) @ Tm.T), axis=1)
         return out
 
     def _kept_names(self, kept):

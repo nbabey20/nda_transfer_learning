@@ -1,0 +1,37 @@
+{
+ "time_utc": "2026-12-16T21:04:29+00:00",
+ "config_path": "configs/v2_dfn.yaml",
+ "version": "V4",
+ "git_commit": null,
+ "encoders": [
+  "dfn_h14"
+ ],
+ "evidence": [
+  "conf",
+  "dist",
+  "text"
+ ],
+ "mixing_weights": [
+  0.0,
+  0.0
+ ],
+ "n_train": 6288,
+ "n_external_train": 11100,
+ "n_test": 11180,
+ "permissions": {
+  "test_prior": false,
+  "external_training": true,
+  "test_discriminator": false
+ },
+ "gate_diagnostics": {
+  "near_auroc_cv": 0.9599182513385437,
+  "near_acc_cv": 0.8965954921237674,
+  "far_auroc_cv": 1.0,
+  "far_acc_cv": 1.0,
+  "far_prior_used": 0.2826,
+  "near_prior_used[0]": 0.7037914691943128,
+  "near_prior_used[1]": 0.7037914691943128,
+  "near_prior_used[2]": 0.7037914691943128
+ },
+ "submission_sha256": "58b199e1968cd6f0b36649288fc447bdf6645214a536b02d0a34b97e03390cac"
+}

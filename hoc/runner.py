@@ -6,7 +6,8 @@ import pandas as pd
 import yaml
 
 from .config import MethodCfg
-from .data import emb_dir, load_external, load_external_groups, load_test, load_train
+from .data import (emb_dir, encoders_of, load_external, load_external_groups, load_external_val,
+                   load_test, load_train)
 from .methods import Context
 from .text import TextBank
 from .validate import outer_validation, summarize
@@ -19,10 +20,12 @@ def load_cfg(path):
     return yaml.safe_load(open(path))
 
 
+# Course ruling (TA, 16 Dec): test images may be used for nothing except producing the predictions
+# that are submitted; outside datasets may be used.
 DEFAULT_PERMISSIONS = {
-    "test_prior": True,           # unlabeled test images may be used to estimate the novel shares (EM)
-    "external_training": True,    # external categories may train the far gate (not only validate it)
-    "test_discriminator": False,  # a train-vs-test discriminator may be trained on the test images (V5)
+    "test_prior": False,          # estimating the novel shares from unlabeled test images (EM): NOT allowed
+    "external_training": True,    # outside datasets may train the far gate: allowed
+    "test_discriminator": False,  # training anything on the unlabeled test images (V5): NOT allowed
 }
 
 
@@ -59,15 +62,22 @@ def load_world(dcfg, need_ext=True, verbose=True):
         if verbose and groups is None:
             print("external images have no category labels: validation splits them by image, so the "
                   "far-novel validation numbers share categories with far-gate training (optimistic)")
+    ext_val = load_external_val(dcfg)
     text = None
-    tpath = os.path.join(emb_dir(dcfg), "text.npz")
-    if os.path.exists(tpath) and dcfg.get("vocab") and os.path.exists(dcfg["vocab"]):
-        text = TextBank(tpath, dcfg["vocab"], data.sub_names, data.parent, data.super_names)
-        if verbose:
-            print(f"text bank loaded; raw-vocabulary coverage of training subclass names: {text.coverage():.2f}")
-    elif verbose:
-        print("no text bank for this encoder: text evidence (V4, text ablations) unavailable")
-    return data, ext, text, groups
+    if dcfg.get("vocab") and os.path.exists(dcfg["vocab"]):
+        for name, a, b in data.blocks:          # the first encoder that has a text tower supplies text scores
+            enc = name if name != "all" else encoders_of(dcfg)[0]
+            tpath = os.path.join(emb_dir(dcfg, enc), "text.npz")
+            if os.path.exists(tpath):
+                block = None if len(data.blocks) == 1 else (a, b)
+                text = TextBank(tpath, dcfg["vocab"], data.sub_names, data.parent, data.super_names, block)
+                if verbose:
+                    print(f"text bank loaded from {enc}; raw-vocabulary coverage of training subclass "
+                          f"names: {text.coverage():.2f}; 'other' names: {len(text.other)}")
+                break
+    if text is None and verbose:
+        print("no text bank for these encoders: text evidence (V4, text ablations) unavailable")
+    return data, ext, text, groups, ext_val
 
 
 def run_methods(methods, data, ext, ctx, n_outer, seed, label=""):
