@@ -261,7 +261,6 @@ seg([(XT, mid["novel"]), (XT, mid["reptile"])], arrow=False)
 seg([(XT, mid["novel"]), (XB, mid["novel"])], novel=True)
 box(XB, mid["novel"] - H / 2, WB, H, [("novel", True), (r"$g_0$", False)], novel=True)
 seg([(XB + WB, mid["novel"]), (XC, mid["novel"])], novel=True)
-ax.text((XB + WB + XC) / 2, mid["novel"] + 12, "all of it", ha="center", fontsize=5.2, color=INK2)
 box(XC, tops["novel"], WC, H, [("novel superclass", True), (r"$\times\,1$", False)], novel=True)
 for nm in ("bird", "dog", "reptile"):
     ya, yb = tops[nm][0] + H / 2, tops[nm][1] + H / 2
