@@ -6,7 +6,9 @@ from .utils import logit
 
 # dist = distances in the first encoder's space, dist2 = in the second encoder's space
 EV_COLS = {"conf": ["maxlogit", "entropy"], "dist": ["knn", "maha"], "dist2": ["knn2", "maha2"],
-           "text": ["text"], "trans": ["trans"]}
+           "text": ["text"], "trans": ["trans"],
+           # single scores, for ablations
+           "knn": ["knn"], "maha": ["maha"], "knn2": ["knn2"], "maha2": ["maha2"]}
 
 
 def select(feats, evidence):

@@ -248,6 +248,26 @@ What this shows:
 
 The same check on the single-encoder model is in `experiments/v2_dfn/gate_shift_*.csv`.
 
+### Intervention test: remove the drifting score
+
+`scripts/ablate_mahalanobis.py`, output `experiments/v2/ablation_mahalanobis.csv`. Two-encoder model,
+usual validation (training data and outside images only). If the Mahalanobis drift is the reason the
+second encoder hurt, taking that score out of the gates should undo the damage.
+
+| Gate evidence | Super | Sub | Seen sub | Unseen sub | Near AUROC |
+|---|---|---|---|---|---|
+| confidence + DFN kNN + DFN Mahalanobis + text | 99.6 | 92.4 | 92.8 | 92.3 | 0.966 |
+| all evidence (adds DINOv2 kNN and DINOv2 Mahalanobis) | 99.4 | 87.8 | 95.3 | 85.7 | 0.960 |
+| all evidence without DINOv2 Mahalanobis | 99.5 | 91.9 | 92.5 | 91.8 | 0.964 |
+| all evidence without either Mahalanobis score | 99.4 | 92.8 | 92.3 | 93.0 | 0.965 |
+| confidence + DFN kNN + text | 99.8 | 93.3 | 91.8 | 93.6 | 0.967 |
+
+It does. Dropping only the DINOv2 Mahalanobis score brings overall subclass accuracy back from 87.8 to
+91.9 and restores the balance between seen and unseen. Dropping both Mahalanobis scores gives 92.8, and
+the simplest gate (confidence, DFN kNN, text) gives the best validation numbers of any variant we ran
+(99.8 superclass, 93.3 subclass). That last variant was found after the second submission and has not
+been submitted.
+
 ### How far validation can be trusted
 
 Validation with Tiny ImageNet far-novel images gives v1 97.1% unseen-superclass accuracy (row A0); the
