@@ -37,14 +37,14 @@ cfg = load_cfg(args.config)
 dcfg, rcfg = cfg["data"], cfg.get("run", {})
 seed = rcfg.get("seed", 0)
 base, perms = method_setup(cfg)
-data, ext, text, groups = load_world(dcfg)
-ctx = Context(text, groups)
+data, ext, text, groups, ext_val = load_world(dcfg)
+ctx = Context(text, groups, ext_val)
 if args.version == "auto":
     sel = json.load(open(os.path.join(rcfg.get("out_dir", "results"), "selection.json")))
     args.version = sel["best"]
     print(f"version selected by validation {sel['metric']}: {args.version}")
 versions = make_versions(base, have_text=text is not None, allow_test_prior=perms["test_prior"],
-                         allow_test_discriminator=perms["test_discriminator"])
+                         allow_test_discriminator=perms["test_discriminator"], n_blocks=len(data.blocks))
 if args.version not in versions:
     sys.exit(f"version {args.version} is not available (have: {', '.join(versions)}). "
              f"Check the text bank and the permissions block of the config.")
@@ -98,8 +98,28 @@ if ci_path and os.path.exists(ci_path):
         print("format check passed. This file has NOT been uploaded; submitting is a manual step.")
 else:
     print("no data.class_index in the config: leaderboard file not written (run scripts/prepare_data.py)")
-print(f"predicted shares: seen sub {np.mean(Pb.argmax(1) < data.K):.3f}, "
-      f"novel super {np.mean(Ps.argmax(1) == data.S):.3f}  (test mixture says 0.213 / 0.283)")
+# Nothing above used the test images except to predict them (course rule: no calibration, threshold
+# setting or training on test images). The record below is for the write-up.
+import datetime
+import hashlib
+import subprocess
+try:
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+                            cwd=os.path.join(os.path.dirname(__file__), "..")).stdout.strip() or None
+except Exception:
+    commit = None
+sub_csv = os.path.join(args.out, "submission.csv")
+json.dump({
+    "time_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    "config_path": args.config, "version": args.version, "git_commit": commit,
+    "encoders": [b[0] for b in data.blocks], "evidence": list(getattr(method.cfg, "evidence", ())),
+    "mixing_weights": list(fe), "n_train": int(len(data.X)), "n_external_train": None if ext is None else int(len(ext)),
+    "n_test": int(len(Xt)), "permissions": perms,
+    "gate_diagnostics": {k: float(v) for k, v in (getattr(model, "info", {}) or {}).items()
+                         if not isinstance(v, bool)},
+    "submission_sha256": hashlib.sha256(open(sub_csv, "rb").read()).hexdigest() if os.path.exists(sub_csv) else None,
+}, open(os.path.join(args.out, "submission_info.json"), "w"), indent=1)
+print(f"wrote {args.out}/submission_info.json")
 
 lp = dcfg.get("test_labels")
 if lp and os.path.exists(lp):

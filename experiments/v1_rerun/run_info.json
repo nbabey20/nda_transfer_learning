@@ -1,0 +1,112 @@
+{
+ "time_utc": "2026-12-16T20:21:24+00:00",
+ "config_path": "configs/v1.yaml",
+ "config": {
+  "data": {
+   "encoder": "siglip2",
+   "tag": "",
+   "cache_dir": "cache",
+   "train_manifest": "data/train.csv",
+   "test_manifest": "data/test.csv",
+   "test_labels": null,
+   "class_index": "data/class_index.json",
+   "expected_test_rows": 11180,
+   "vocab": "vocab/vocab_v1.json",
+   "external_name": "ext_cifar",
+   "external_manifest": "external_cifar/external.csv",
+   "columns": {
+    "path": "path",
+    "superclass": "superclass",
+    "subclass": "subclass",
+    "id": "id"
+   }
+  },
+  "run": {
+   "out_dir": "results/v1",
+   "n_outer": 3,
+   "seed": 0,
+   "select_by": "super_acc"
+  },
+  "permissions": {
+   "test_prior": false,
+   "external_training": true,
+   "test_discriminator": false
+  },
+  "method": {
+   "head_l2": 0.001,
+   "gate_C": 1.0,
+   "knn_k": 5,
+   "class_balanced": false
+  }
+ },
+ "permissions": {
+  "test_prior": false,
+  "external_training": true,
+  "test_discriminator": false
+ },
+ "method_defaults": {
+  "head_l2": 0.001,
+  "gate_C": 1.0,
+  "knn_k": 5,
+  "maha_shrink": 0.05,
+  "class_balanced": false,
+  "n_inner": 3,
+  "val_frac": 0.25,
+  "evidence": [
+   "conf",
+   "dist"
+  ],
+  "match_prior": false,
+  "use_gates": true,
+  "use_ext_for_far": true,
+  "routing": "soft",
+  "prior_mode": "published",
+  "far_prior": 0.2826,
+  "near_prior": 0.7037914691943128,
+  "trans_l2": 0.1,
+  "trans_auc_max": 0.98,
+  "seed": 0
+ },
+ "git_commit": null,
+ "encoders": {
+  "siglip2": {
+   "backend": "open_clip",
+   "model": "hf-hub:timm/ViT-B-16-SigLIP2",
+   "template": "a photo of a {}."
+  }
+ },
+ "data": {
+  "n_train": 6288,
+  "superclasses": 3,
+  "subclasses": 87,
+  "embedding_dim": 768,
+  "blocks": [
+   [
+    "siglip2",
+    0,
+    768
+   ]
+  ],
+  "n_external": 3000,
+  "external_categories": 95,
+  "n_external_val": null
+ },
+ "vocabulary": {
+  "siblings": {
+   "bird": 1737,
+   "dog": 281,
+   "reptile": 767
+  },
+  "other": 3704,
+  "coverage_of_training_names": 1.0
+ },
+ "versions": {
+  "python": "3.10.12",
+  "numpy": "2.2.6",
+  "scipy": "1.15.3",
+  "sklearn": "1.7.2"
+ },
+ "host": "Linux-6.8.0-1077-gcp-x86_64-with-glibc2.35",
+ "n_outer": 3,
+ "seed": 0
+}

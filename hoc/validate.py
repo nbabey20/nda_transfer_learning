@@ -48,7 +48,10 @@ def outer_validation(method, data, ext, ctx, n_outer=3, seed=0, verbose=True):
     rng = np.random.default_rng(seed)
     S, K = data.S, data.K
     fold = split_subclasses(data.parent, n_outer, rng, data.kept)
-    ext_a, ext_b = split_external(ext, seed, getattr(ctx, "ext_groups", None))
+    if getattr(ctx, "ext_val", None) is not None:
+        ext_a, ext_b = ext, ctx.ext_val     # train on all of `ext`, validate on a separate external set
+    else:
+        ext_a, ext_b = split_external(ext, seed, getattr(ctx, "ext_groups", None))
     results = []
     for f in range(n_outer):
         held = fold == f

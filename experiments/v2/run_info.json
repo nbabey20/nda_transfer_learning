@@ -1,0 +1,228 @@
+{
+ "time_utc": "2026-12-16T20:33:58+00:00",
+ "config_path": "configs/v2.yaml",
+ "config": {
+  "data": {
+   "encoders": [
+    "dfn_h14",
+    "dinov2_l14"
+   ],
+   "tag": "",
+   "cache_dir": "cache",
+   "train_manifest": "data/train.csv",
+   "test_manifest": "data/test.csv",
+   "test_labels": null,
+   "class_index": "data/class_index.json",
+   "expected_test_rows": 11180,
+   "vocab": "vocab/vocab_v2.json",
+   "external_name": "ext_tin",
+   "external_manifest": "external_tin/external.csv",
+   "columns": {
+    "path": "path",
+    "superclass": "superclass",
+    "subclass": "subclass",
+    "id": "id"
+   }
+  },
+  "run": {
+   "out_dir": "results/v2",
+   "n_outer": 3,
+   "seed": 0,
+   "select_by": "super_acc"
+  },
+  "permissions": {
+   "test_prior": false,
+   "external_training": true,
+   "test_discriminator": false
+  },
+  "method": {
+   "head_l2": 0.001,
+   "gate_C": 1.0,
+   "knn_k": 5,
+   "class_balanced": true
+  },
+  "ladder": [
+   {
+    "name": "A0_v1_as_submitted",
+    "description": "v1 as submitted: SigLIP 2 B/16, far gate trained on CIFAR-100",
+    "data": {
+     "encoders": [
+      "siglip2"
+     ],
+     "vocab": "vocab/vocab_v1.json",
+     "external_name": "ext_cifar",
+     "external_manifest": "external_cifar/external.csv",
+     "external_val_name": "ext_tin"
+    },
+    "method": {
+     "class_balanced": false
+    }
+   },
+   {
+    "name": "A1_tiny_imagenet_training",
+    "description": "A0 with the far gate trained on Tiny ImageNet classes",
+    "data": {
+     "encoders": [
+      "siglip2"
+     ],
+     "vocab": "vocab/vocab_v1.json"
+    },
+    "method": {
+     "class_balanced": false
+    }
+   },
+   {
+    "name": "A2_dfn_h14",
+    "description": "A1 with the encoder replaced by DFN-5B CLIP ViT-H/14",
+    "data": {
+     "encoders": [
+      "dfn_h14"
+     ],
+     "vocab": "vocab/vocab_v1.json"
+    },
+    "method": {
+     "class_balanced": false
+    }
+   },
+   {
+    "name": "A3_dinov2_l14_alone",
+    "description": "DINOv2 ViT-L/14 alone (no text tower, so no text scores)",
+    "data": {
+     "encoders": [
+      "dinov2_l14"
+     ],
+     "vocab": "vocab/vocab_v1.json"
+    },
+    "method": {
+     "class_balanced": false
+    },
+    "versions": [
+     "V3"
+    ]
+   },
+   {
+    "name": "A4_two_encoders",
+    "description": "A2 plus DINOv2 ViT-L/14: concatenated for the heads, separate distance scores",
+    "data": {
+     "encoders": [
+      "dfn_h14",
+      "dinov2_l14"
+     ],
+     "vocab": "vocab/vocab_v1.json"
+    },
+    "method": {
+     "class_balanced": false
+    }
+   },
+   {
+    "name": "A5_all_animal_vocabulary",
+    "description": "A4 with every WordNet animal name in the 'other' vocabulary",
+    "data": {
+     "encoders": [
+      "dfn_h14",
+      "dinov2_l14"
+     ],
+     "vocab": "vocab/vocab_v2.json"
+    },
+    "method": {
+     "class_balanced": false
+    }
+   },
+   {
+    "name": "A6_v2",
+    "description": "A5 with class-balanced linear heads (= v2)",
+    "data": {
+     "encoders": [
+      "dfn_h14",
+      "dinov2_l14"
+     ],
+     "vocab": "vocab/vocab_v2.json"
+    },
+    "method": {
+     "class_balanced": true
+    }
+   }
+  ]
+ },
+ "permissions": {
+  "test_prior": false,
+  "external_training": true,
+  "test_discriminator": false
+ },
+ "method_defaults": {
+  "head_l2": 0.001,
+  "gate_C": 1.0,
+  "knn_k": 5,
+  "maha_shrink": 0.05,
+  "class_balanced": true,
+  "n_inner": 3,
+  "val_frac": 0.25,
+  "evidence": [
+   "conf",
+   "dist"
+  ],
+  "match_prior": false,
+  "use_gates": true,
+  "use_ext_for_far": true,
+  "routing": "soft",
+  "prior_mode": "published",
+  "far_prior": 0.2826,
+  "near_prior": 0.7037914691943128,
+  "trans_l2": 0.1,
+  "trans_auc_max": 0.98,
+  "seed": 0
+ },
+ "git_commit": null,
+ "encoders": {
+  "dfn_h14": {
+   "backend": "open_clip",
+   "model": "hf-hub:apple/DFN5B-CLIP-ViT-H-14",
+   "tokenizer": "ViT-H-14",
+   "template": "a photo of a {}."
+  },
+  "dinov2_l14": {
+   "backend": "hf_dino",
+   "model": "facebook/dinov2-large",
+   "resolution": 224
+  }
+ },
+ "data": {
+  "n_train": 6288,
+  "superclasses": 3,
+  "subclasses": 87,
+  "embedding_dim": 2048,
+  "blocks": [
+   [
+    "dfn_h14",
+    0,
+    1024
+   ],
+   [
+    "dinov2_l14",
+    1024,
+    2048
+   ]
+  ],
+  "n_external": 11100,
+  "external_categories": 185,
+  "n_external_val": null
+ },
+ "vocabulary": {
+  "siblings": {
+   "bird": 1737,
+   "dog": 281,
+   "reptile": 767
+  },
+  "other": 8051,
+  "coverage_of_training_names": 1.0
+ },
+ "versions": {
+  "python": "3.10.12",
+  "numpy": "2.2.6",
+  "scipy": "1.15.3",
+  "sklearn": "1.7.2"
+ },
+ "host": "Linux-6.8.0-1077-gcp-x86_64-with-glibc2.35",
+ "n_outer": 3,
+ "seed": 0
+}

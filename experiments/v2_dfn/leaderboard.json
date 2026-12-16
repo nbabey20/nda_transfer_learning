@@ -1,0 +1,33 @@
+{
+ "team": "NDA",
+ "architecture": "v2-dfn",
+ "file_submitted": "submissions_ready/v2_dfn_submission.csv (assumed from the result pattern; confirm)",
+ "submission_sha256": "58b199e1968cd6f0b36649288fc447bdf6645214a536b02d0a34b97e03390cac",
+ "submitted": "2026-12-16",
+ "leaderboard": {
+  "super_acc": 99.5,
+  "seen_super_acc": 99.8,
+  "unseen_super_acc": 98.73,
+  "sub_acc": 94.59,
+  "seen_sub_acc": 90.28,
+  "unseen_sub_acc": 95.75
+ },
+ "local_validation_at_submission": {
+  "super_acc": 99.7,
+  "seen_super_acc": 99.7,
+  "unseen_super_acc": 99.6,
+  "sub_acc": 91.8,
+  "seen_sub_acc": 92.4,
+  "unseen_sub_acc": 91.6
+ },
+ "handout_baseline_clip_b32": {
+  "super_acc": 80.42,
+  "seen_super_acc": 99.14,
+  "unseen_super_acc": 32.91,
+  "sub_acc": 13.1,
+  "seen_sub_acc": 60.75,
+  "unseen_sub_acc": 0.24
+ },
+ "graded_submissions_used": 2,
+ "graded_submissions_allowed": 5
+}

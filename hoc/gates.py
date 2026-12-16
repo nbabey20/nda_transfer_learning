@@ -4,7 +4,9 @@ from sklearn.preprocessing import StandardScaler
 
 from .utils import logit
 
-EV_COLS = {"conf": ["maxlogit", "entropy"], "dist": ["knn", "maha"], "text": ["text"], "trans": ["trans"]}
+# dist = distances in the first encoder's space, dist2 = in the second encoder's space
+EV_COLS = {"conf": ["maxlogit", "entropy"], "dist": ["knn", "maha"], "dist2": ["knn2", "maha2"],
+           "text": ["text"], "trans": ["trans"]}
 
 
 def select(feats, evidence):

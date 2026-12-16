@@ -18,13 +18,15 @@ from .utils import logit, sigmoid, softmax
 class Context:
     """Shared state: optional text bank and a memo cache so ablations reuse fitted heads/scores."""
 
-    def __init__(self, text=None, ext_groups=None):
+    def __init__(self, text=None, ext_groups=None, ext_val=None):
         self.text = text
         self.ext_groups = ext_groups   # category of every external image (validation splits by category)
+        self.ext_val = ext_val         # separate external set used only as the far-novel validation stratum
         self.cache = {}
 
     def backbone(self, data, active, cfg):
-        key = ("bb", data.signature, tuple(active), cfg.head_l2, cfg.knn_k, cfg.maha_shrink)
+        key = ("bb", data.signature, tuple(active), cfg.head_l2, cfg.knn_k, cfg.maha_shrink,
+               cfg.class_balanced)
         if key not in self.cache:
             self.cache[key] = Backbone(data, active, cfg)
         return self.cache[key]
@@ -67,7 +69,7 @@ class ConstMethod:
 # ---------------------------------------------------------------------------- V0
 class FlatModel:
     def __init__(self, data, cfg):
-        self.fh = FlatHeads(data, cfg.head_l2)
+        self.fh = FlatHeads(data, cfg.head_l2, cfg.class_balanced)
         self.valid_sub = np.r_[data.kept, True]
         self.fixed_eps = (1e-6, 1e-6)   # as-submitted baseline: probability floor only
 
@@ -93,7 +95,7 @@ class FlatMethod:
 class V1Model:
     def __init__(self, data, cfg, ctx):
         self.cfg = cfg
-        self.fh = FlatHeads(data, cfg.head_l2)
+        self.fh = FlatHeads(data, cfg.head_l2, cfg.class_balanced)
         self.valid_sub = np.r_[data.kept, True]
         rng = np.random.default_rng([cfg.seed, int(data.signature[:8], 16), 1])
         fold = split_subclasses(data.parent, cfg.n_inner, rng, data.kept)
@@ -104,7 +106,7 @@ class V1Model:
             rows = kept_f[data.y_sub]
             val = val_split(data.y_sub, rows, cfg.val_frac, rng)
             d_tr = data.subset(rows & ~val)
-            fh = FlatHeads(d_tr, cfg.head_l2)
+            fh = FlatHeads(d_tr, cfg.head_l2, cfg.class_balanced)
             qn = fh.q_full(data.X[val])
             neg_m.append(qn.max(1))
             neg_ok.append(qn.argmax(1) == data.y_sub[val])
@@ -320,9 +322,11 @@ class TreeMethod:
         return TreeModel(self.cfg, data, ctx, ext)
 
 
-def make_versions(base: MethodCfg = None, have_text=True, allow_test_prior=True,
-                  allow_test_discriminator=False):
-    """allow_test_prior: unlabeled test images may be used to ESTIMATE the novel shares (EM on the
+def make_versions(base: MethodCfg = None, have_text=True, allow_test_prior=False,
+                  allow_test_discriminator=False, n_blocks=1):
+    """n_blocks: number of encoders; with two or more, the second encoder's distances (dist2) join
+    the gate evidence.
+    allow_test_prior: unlabeled test images may be used to ESTIMATE the novel shares (EM on the
     gate outputs; no model is trained on them). Adds V3_em / V4_em.
     allow_test_discriminator: a train-versus-test discriminator may be TRAINED on the unlabeled test
     images (the transductive score). Adds V5. This is a broader use of the test images than
@@ -334,13 +338,14 @@ def make_versions(base: MethodCfg = None, have_text=True, allow_test_prior=True,
         "V0": FlatMethod(b),
         "V1": V1Method(b),
         "V2": TreeMethod(b.but(use_gates=False)),
-        "V3": TreeMethod(b.but(evidence=("conf", "dist"))),
     }
-    top = ("conf", "dist", "text") if have_text else ("conf", "dist")
+    plain = ("conf", "dist") + (("dist2",) if n_blocks > 1 else ())
+    top = plain + (("text",) if have_text else ())
+    v["V3"] = TreeMethod(b.but(evidence=plain))
     if have_text:
         v["V4"] = TreeMethod(b.but(evidence=top))
     if allow_test_prior:
-        v["V3_em"] = TreeMethod(b.but(evidence=("conf", "dist"), prior_mode="em"))
+        v["V3_em"] = TreeMethod(b.but(evidence=plain, prior_mode="em"))
         if have_text:
             v["V4_em"] = TreeMethod(b.but(evidence=top, prior_mode="em"))
     if allow_test_discriminator:

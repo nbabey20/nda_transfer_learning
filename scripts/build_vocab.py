@@ -30,6 +30,9 @@ ap.add_argument("--sub-col", default="subclass")
 ap.add_argument("--roots", nargs="+", required=True,
                 help="superclass=wordnet.synset, e.g. dog=dog.n.01; join several roots with '+', "
                      "e.g. reptile=reptile.n.01+amphibian.n.03")
+ap.add_argument("--all-animals", action="store_true",
+                help="put EVERY WordNet animal name outside the roots in the 'other' vocabulary "
+                     "(not only the random sample of --n-other nouns)")
 ap.add_argument("--imagenet-other", action="store_true",
                 help="add the ImageNet-1k class names that are not birds, dogs, reptiles or amphibians "
                      "to the 'other' vocabulary (needs open_clip)")
@@ -117,6 +120,15 @@ if a.imagenet_other:
                    - {display_name(n) for i, n in enumerate(inet) if in_seen(i)})
     vocab["other"] = sorted(set(vocab["other"]) | set(extra))
     print(f"  added {len(extra)} ImageNet-1k class names to 'other'")
+if a.all_animals:
+    animals = {name_of(l) for syn in closure(wn.synset("animal.n.01")) if syn not in all_root_syns
+               for l in syn.lemmas()}
+    # a name that also names something under a root (e.g. "crane", "kite") must not count as "other"
+    root_names = {name_of(l) for syn in all_root_syns for l in syn.lemmas()}
+    before = len(vocab["other"])
+    vocab["other"] = sorted((set(vocab["other"]) | animals) - root_names)
+    print(f"  --all-animals: {len(animals)} animal names outside the roots; 'other' went from {before} "
+          f"to {len(vocab['other'])} names after removing names shared with the roots")
 os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
 json.dump(vocab, open(a.out, "w"), indent=1)
 print(f"other: {len(vocab['other'])} nouns. wrote {a.out}")

@@ -1,0 +1,70 @@
+# Architecture v2.
+# Two frozen encoders: DFN-5B CLIP ViT-H/14 (text tower) + DINOv2 ViT-L/14 (self-supervised).
+# Heads on the concatenated embedding, class-balanced. Gates on confidence, distances in BOTH
+# encoder spaces, and text scores from the full WordNet animal vocabulary. Far gate trained on
+# Tiny ImageNet classes outside the seen superclasses.
+data:
+  encoders: [dfn_h14, dinov2_l14]
+  tag: ""
+  cache_dir: cache
+  train_manifest: data/train.csv
+  test_manifest: data/test.csv
+  test_labels: null
+  class_index: data/class_index.json
+  expected_test_rows: 11180
+  vocab: vocab/vocab_v2.json
+  external_name: ext_tin                         # embeddings file cache/<encoder>/ext_tin.npy
+  external_manifest: external_tin/external.csv   # `category` column: validation holds out whole categories
+  columns: {path: path, superclass: superclass, subclass: subclass, id: id}
+
+run:
+  out_dir: results/v2
+  n_outer: 3
+  seed: 0
+  select_by: super_acc
+
+# Course ruling: test images are used for nothing except producing the submitted predictions.
+permissions:
+  test_prior: false
+  external_training: true
+  test_discriminator: false
+
+method:
+  head_l2: 0.001
+  gate_C: 1.0
+  knn_k: 5
+  class_balanced: true
+
+# From v1 to v2 one change at a time. Far-novel validation images are always Tiny ImageNet classes
+# the far gate did not train on.
+ladder:
+  - name: A0_v1_as_submitted
+    description: "v1 as submitted: SigLIP 2 B/16, far gate trained on CIFAR-100"
+    data: {encoders: [siglip2], vocab: vocab/vocab_v1.json, external_name: ext_cifar,
+           external_manifest: external_cifar/external.csv, external_val_name: ext_tin}
+    method: {class_balanced: false}
+  - name: A1_tiny_imagenet_training
+    description: "A0 with the far gate trained on Tiny ImageNet classes"
+    data: {encoders: [siglip2], vocab: vocab/vocab_v1.json}
+    method: {class_balanced: false}
+  - name: A2_dfn_h14
+    description: "A1 with the encoder replaced by DFN-5B CLIP ViT-H/14"
+    data: {encoders: [dfn_h14], vocab: vocab/vocab_v1.json}
+    method: {class_balanced: false}
+  - name: A3_dinov2_l14_alone
+    description: "DINOv2 ViT-L/14 alone (no text tower, so no text scores)"
+    data: {encoders: [dinov2_l14], vocab: vocab/vocab_v1.json}
+    method: {class_balanced: false}
+    versions: [V3]
+  - name: A4_two_encoders
+    description: "A2 plus DINOv2 ViT-L/14: concatenated for the heads, separate distance scores"
+    data: {encoders: [dfn_h14, dinov2_l14], vocab: vocab/vocab_v1.json}
+    method: {class_balanced: false}
+  - name: A5_all_animal_vocabulary
+    description: "A4 with every WordNet animal name in the 'other' vocabulary"
+    data: {encoders: [dfn_h14, dinov2_l14], vocab: vocab/vocab_v2.json}
+    method: {class_balanced: false}
+  - name: A6_v2
+    description: "A5 with class-balanced linear heads (= v2)"
+    data: {encoders: [dfn_h14, dinov2_l14], vocab: vocab/vocab_v2.json}
+    method: {class_balanced: true}
