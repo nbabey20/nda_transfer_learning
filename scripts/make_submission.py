@@ -28,6 +28,7 @@ from hoc.validate import outer_validation, tune_eps
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--config", required=True)
+ap.add_argument("--cache-dir", help="override data.cache_dir (where the cached embeddings are)")
 ap.add_argument("--version", required=True)
 ap.add_argument("--out", required=True)
 ap.add_argument("--eps", default="auto", help="'auto' (tune on simulated test) or 'e_super,e_sub'")
@@ -35,6 +36,8 @@ args = ap.parse_args()
 
 cfg = load_cfg(args.config)
 dcfg, rcfg = cfg["data"], cfg.get("run", {})
+if args.cache_dir:
+    dcfg["cache_dir"] = args.cache_dir
 seed = rcfg.get("seed", 0)
 base, perms = method_setup(cfg)
 data, ext, text, groups, ext_val = load_world(dcfg)

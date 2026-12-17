@@ -1,0 +1,37 @@
+{
+ "time_utc": "2026-12-17T16:33:32+00:00",
+ "config_path": "configs/v4.yaml",
+ "version": "V4",
+ "git_commit": "e9f55995c55c736defe924508cd8d8a587f815cb",
+ "encoders": [
+  "dfn_h14"
+ ],
+ "evidence": [
+  "conf",
+  "knn",
+  "text"
+ ],
+ "mixing_weights": [
+  0.0,
+  0.0
+ ],
+ "n_train": 6288,
+ "n_external_train": 11100,
+ "n_test": 11180,
+ "permissions": {
+  "test_prior": false,
+  "external_training": true,
+  "test_discriminator": false
+ },
+ "gate_diagnostics": {
+  "near_auroc_cv": 0.9789827491188694,
+  "near_acc_cv": 0.9313571416017937,
+  "far_auroc_cv": 1.0,
+  "far_acc_cv": 1.0,
+  "far_prior_used": 0.2826,
+  "near_prior_used[0]": 0.7037914691943128,
+  "near_prior_used[1]": 0.7037914691943128,
+  "near_prior_used[2]": 0.7037914691943128
+ },
+ "submission_sha256": "b609b08a4474417d91f3cb4343f05037614de1728f3166c92109c8af4ea9fbbb"
+}

@@ -31,6 +31,8 @@ ap.add_argument("--config", required=True)
 ap.add_argument("--out", required=True)
 ap.add_argument("--cache-dir", help="override data.cache_dir")
 ap.add_argument("--vocab", help="override data.vocab")
+ap.add_argument("--n-inner", type=int, help="override the number of inner folds the gates are trained with")
+ap.add_argument("--text-name", help="override data.text_name")
 a = ap.parse_args()
 
 cfg = load_cfg(a.config)
@@ -39,7 +41,11 @@ if a.cache_dir:
     dcfg["cache_dir"] = a.cache_dir
 if a.vocab:
     dcfg["vocab"] = a.vocab
+if a.text_name:
+    dcfg["text_name"] = a.text_name
 base, _ = method_setup(cfg)
+if a.n_inner:
+    base = base.but(n_inner=a.n_inner)
 n_outer, seed = cfg.get("run", {}).get("n_outer", 3), cfg.get("run", {}).get("seed", 0)
 data, ext, text, groups, _ = load_world(dcfg, need_ext=False, verbose=False)
 ctx = Context(text, groups)

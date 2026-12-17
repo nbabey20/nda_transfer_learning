@@ -1,0 +1,33 @@
+{
+ "team": "NDA",
+ "architecture": "v3",
+ "file_submitted": "submissions_ready/v3_submission.csv (the only v3 file made; uploaded by Nicholas)",
+ "submission_sha256": "e0ff310a49fe746c90c15f9a5c78f88a126da701eea6f274149e522257572691",
+ "submitted": "2026-12-17",
+ "leaderboard": {
+  "super_acc": 98.58,
+  "seen_super_acc": 99.93,
+  "unseen_super_acc": 95.16,
+  "sub_acc": 94.33,
+  "seen_sub_acc": 90.07,
+  "unseen_sub_acc": 95.48
+ },
+ "local_validation_at_submission": {
+  "super_acc": 99.7,
+  "seen_super_acc": 99.9,
+  "unseen_super_acc": 99.3,
+  "sub_acc": 94.0,
+  "seen_sub_acc": 91.1,
+  "unseen_sub_acc": 94.8
+ },
+ "previous_row_v2": {
+  "super_acc": 99.5,
+  "seen_super_acc": 99.8,
+  "unseen_super_acc": 98.73,
+  "sub_acc": 94.59,
+  "seen_sub_acc": 90.28,
+  "unseen_sub_acc": 95.75
+ },
+ "graded_submissions_used": 3,
+ "graded_submissions_remaining": "7 after this one (stated by Nicholas, 17 Dec; the 15 Dec notice said 5 in total)"
+}

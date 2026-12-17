@@ -33,8 +33,9 @@ def method_setup(cfg):
     """(MethodCfg, permissions) from a config dict. `permissions` records what the course allows."""
     perms = {**DEFAULT_PERMISSIONS, **(cfg.get("permissions") or {})}
     kw = dict(cfg.get("method") or {})
-    if "evidence" in kw:
-        kw["evidence"] = tuple(kw["evidence"])
+    for k in ("evidence", "gate_evidence", "far_evidence", "far_gate_evidence"):
+        if k in kw:
+            kw[k] = tuple(kw[k])
     if not perms["external_training"]:
         kw["use_ext_for_far"] = False
     return MethodCfg(**kw, seed=(cfg.get("run") or {}).get("seed", 0)), perms
@@ -67,7 +68,7 @@ def load_world(dcfg, need_ext=True, verbose=True):
     if dcfg.get("vocab") and os.path.exists(dcfg["vocab"]):
         for name, a, b in data.blocks:          # the first encoder that has a text tower supplies text scores
             enc = name if name != "all" else encoders_of(dcfg)[0]
-            tpath = os.path.join(emb_dir(dcfg, enc), "text.npz")
+            tpath = os.path.join(emb_dir(dcfg, enc), dcfg.get("text_name", "text") + ".npz")
             if os.path.exists(tpath):
                 block = None if len(data.blocks) == 1 else (a, b)
                 text = TextBank(tpath, dcfg["vocab"], data.sub_names, data.parent, data.super_names, block)

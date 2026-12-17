@@ -19,6 +19,7 @@ from hoc.runner import load_cfg, load_world, method_setup, pick_best, run_method
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--config", required=True)
+ap.add_argument("--cache-dir", help="override data.cache_dir (where the cached embeddings are)")
 ap.add_argument("--only", nargs="*", help="subset of versions to run")
 ap.add_argument("--ablate", nargs="*", default=[],
                 choices=["evidence", "routing", "prior", "encoder", "upsample", "ladder"])
@@ -28,6 +29,8 @@ args = ap.parse_args()
 
 cfg = load_cfg(args.config)
 dcfg, rcfg = cfg["data"], cfg.get("run", {})
+if args.cache_dir:
+    dcfg["cache_dir"] = args.cache_dir
 out = rcfg.get("out_dir", "results")
 os.makedirs(out, exist_ok=True)
 n_outer, seed = args.n_outer or rcfg.get("n_outer", 3), rcfg.get("seed", 0)
