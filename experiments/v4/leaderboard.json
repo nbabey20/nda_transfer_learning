@@ -1,0 +1,43 @@
+{
+ "team": "NDA",
+ "architecture": "v4 (v2 with only the novel-subclass gates changed: 10 folds, no Mahalanobis)",
+ "config": "configs/v4.yaml",
+ "file_submitted": "submissions_ready/v4_submission.csv (the only v4 file made; uploaded by Nicholas)",
+ "submission_sha256": "b609b08a4474417d91f3cb4343f05037614de1728f3166c92109c8af4ea9fbbb",
+ "submitted": "2026-12-17 11:40 ET",
+ "leaderboard": {
+  "super_acc": 99.51,
+  "seen_super_acc": 99.8,
+  "unseen_super_acc": 98.77,
+  "sub_acc": 93.93,
+  "seen_sub_acc": 88.39,
+  "unseen_sub_acc": 95.42
+ },
+ "local_validation_at_submission": {
+  "super_acc": 99.5,
+  "seen_super_acc": 99.5,
+  "unseen_super_acc": 99.5,
+  "sub_acc": 93.3,
+  "seen_sub_acc": 89.8,
+  "unseen_sub_acc": 94.2
+ },
+ "local_validation_5_seeds_mean": {
+  "super_acc": 99.7,
+  "seen_super_acc": 99.7,
+  "unseen_super_acc": 99.5,
+  "sub_acc": 93.0,
+  "seen_sub_acc": 89.2,
+  "unseen_sub_acc": 94.0
+ },
+ "previous_row_v2": {
+  "super_acc": 99.5,
+  "seen_super_acc": 99.8,
+  "unseen_super_acc": 98.73,
+  "sub_acc": 94.59,
+  "seen_sub_acc": 90.28,
+  "unseen_sub_acc": 95.75
+ },
+ "graded_submissions_used": 4,
+ "graded_submissions_remaining": "6 (from Nicholas's count of 7 after v3)",
+ "note_validation": "local_validation_at_submission is seed 0, the same seed as the other rows' validation numbers"
+}

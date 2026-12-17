@@ -16,7 +16,10 @@ class MethodCfg:
     # gate training
     n_inner: int = 3             # subclass hold-out folds (near) / LOSO folds are always one per superclass
     val_frac: float = 0.25       # share of kept-subclass images held out as negatives
-    evidence: tuple = ("conf", "dist")   # any of conf, dist, dist2, text, trans
+    evidence: tuple = ("conf", "dist")   # any of conf, dist, dist2, text, trans (or single scores: knn, maha, knn2, maha2)
+    gate_evidence: tuple = ()    # if set, the evidence of the full model (V4); V3 is the same without text
+    far_evidence: tuple = ()     # if set, the novel-superclass gate uses this evidence instead of `evidence`
+    far_gate_evidence: tuple = ()  # config-level choice for the far gate of V4 (V3: same without text)
     match_prior: bool = False    # subsample gate-training data to the test prior (needed for trans)
     use_gates: bool = True       # False -> V2: constant gates at the test priors
     use_ext_for_far: bool = True # external images as far-gate positives in training

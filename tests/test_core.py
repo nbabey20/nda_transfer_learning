@@ -255,6 +255,34 @@ def test_two_encoders_blocks_and_second_distance(tmp_path):
     assert 0.0 <= m2["super_acc_unseen"] <= 1.0
 
 
+def test_gate_evidence_from_config():
+    """v3: the config names the gate evidence; V3 is the same set without text."""
+    from hoc.runner import method_setup
+    base, _ = method_setup({"method": {"gate_evidence": ["conf", "knn", "text"], "n_inner": 10}})
+    v = make_versions(base, have_text=True, n_blocks=2)
+    assert v["V4"].cfg.evidence == ("conf", "knn", "text") and v["V3"].cfg.evidence == ("conf", "knn")
+    assert v["V4"].cfg.n_inner == 10
+    assert make_versions(MethodCfg(), have_text=True)["V4"].cfg.evidence == ("conf", "dist", "text")
+
+
+def test_far_gate_evidence_separate(world):
+    """v4: the novel-subclass gates and the novel-superclass gate can use different evidence."""
+    from hoc.runner import method_setup
+    base, _ = method_setup({"method": {"gate_evidence": ["conf", "knn", "text"],
+                                       "far_gate_evidence": ["conf", "dist", "text"]}})
+    v = make_versions(base, have_text=True)
+    assert v["V4"].cfg.evidence == ("conf", "knn", "text")
+    assert v["V4"].cfg.far_evidence == ("conf", "dist", "text")
+    assert v["V3"].cfg.far_evidence == ("conf", "dist")
+    data, ext, ctx, _ = world
+    m = v["V4"].fit(data, ext, ctx)
+    assert m.far_gate.evidence == ("conf", "dist", "text")
+    assert all(g.evidence == ("conf", "knn", "text") for g in m.near_gates.values())
+    # without far_gate_evidence both kinds of gate share the evidence, as before
+    m3 = make_versions(MethodCfg(gate_evidence=("conf", "knn", "text")), have_text=True)["V4"].fit(data, ext, ctx)
+    assert m3.far_gate.evidence == ("conf", "knn", "text")
+
+
 def test_class_balanced_weights():
     from hoc.heads import class_weights
     y = np.array([0, 0, 0, 1])

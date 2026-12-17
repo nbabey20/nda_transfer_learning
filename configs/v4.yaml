@@ -1,0 +1,40 @@
+# Architecture v4: v2 (v2-dfn) with only the novel-subclass gates changed, as the drift analysis suggests:
+#  1. Novel-subclass gates trained on 10 folds instead of 3 (fold models know 90% of the subclasses).
+#  2. Novel-subclass gates without the relative-Mahalanobis score (it drifts most).
+# The novel-superclass gate keeps v2's evidence (confidence, kNN + Mahalanobis, text). v3 changed that gate
+# too, by accident (one evidence list for both kinds of gate), and lost novel-superclass recall on the test set.
+# Heads, encoder (DFN-5B CLIP ViT-H/14), vocabulary, outside images and priors are as in v2.
+data:
+  encoders: [dfn_h14]
+  tag: ""
+  cache_dir: cache
+  train_manifest: data/train.csv
+  test_manifest: data/test.csv
+  test_labels: null
+  class_index: data/class_index.json
+  expected_test_rows: 11180
+  vocab: vocab/vocab_v2.json
+  external_name: ext_tin                         # embeddings file cache/<encoder>/ext_tin.npy
+  external_manifest: external_tin/external.csv   # `category` column: validation holds out whole categories
+  columns: {path: path, superclass: superclass, subclass: subclass, id: id}
+
+run:
+  out_dir: results/v4
+  n_outer: 3
+  seed: 0
+  select_by: super_acc
+
+# Course ruling: test images are used for nothing except producing the submitted predictions.
+permissions:
+  test_prior: false
+  external_training: true
+  test_discriminator: false
+
+method:
+  head_l2: 0.001
+  gate_C: 1.0
+  knn_k: 5
+  class_balanced: false
+  n_inner: 10                              # novel-subclass gates trained on 10 folds
+  gate_evidence: [conf, knn, text]         # novel-subclass gates: no Mahalanobis
+  far_gate_evidence: [conf, dist, text]    # novel-superclass gate: as in v2 (dist = kNN + Mahalanobis)

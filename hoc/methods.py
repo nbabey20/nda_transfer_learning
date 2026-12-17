@@ -163,7 +163,7 @@ class TreeModel:
         self.bb = ctx.backbone(data, list(range(S)), cfg)
         self.valid_sub = np.r_[data.kept, True]
         self.info, self.train_info = {}, {}
-        need_text = "text" in cfg.evidence
+        need_text = "text" in cfg.evidence or "text" in cfg.far_evidence
         if need_text and ctx.text is None:
             raise RuntimeError("evidence 'text' needs a text bank (text.npz + vocab.json for this encoder).")
         self.scale = ctx.text.fit_scale(data.X, data.y_sub, data.kept) if need_text else None
@@ -214,6 +214,8 @@ class TreeModel:
         self.train_info["near_acc_cv"] = float(np.nanmean([b for _, b in rep_near]))
 
         # ---- far gate: leave one superclass out (+ external images)
+        ev = cfg.far_evidence or cfg.evidence          # the far gate may use its own evidence
+        ev_plain = tuple(e for e in ev if e != "trans")
         far_acc, far_masks = [], []
         for t in range(S):
             active = [a for a in range(S) if a != t]
@@ -340,10 +342,16 @@ def make_versions(base: MethodCfg = None, have_text=True, allow_test_prior=False
         "V2": TreeMethod(b.but(use_gates=False)),
     }
     plain = ("conf", "dist") + (("dist2",) if n_blocks > 1 else ())
+    if b.gate_evidence:                                   # evidence chosen in the config
+        plain = tuple(e for e in b.gate_evidence if e != "text")
     top = plain + (("text",) if have_text else ())
-    v["V3"] = TreeMethod(b.but(evidence=plain))
+    far_plain, far_top = (), ()
+    if b.far_gate_evidence:                               # far gate chosen separately in the config
+        far_plain = tuple(e for e in b.far_gate_evidence if e != "text")
+        far_top = far_plain + (("text",) if have_text else ())
+    v["V3"] = TreeMethod(b.but(evidence=plain, far_evidence=far_plain))
     if have_text:
-        v["V4"] = TreeMethod(b.but(evidence=top))
+        v["V4"] = TreeMethod(b.but(evidence=top, far_evidence=far_top))
     if allow_test_prior:
         v["V3_em"] = TreeMethod(b.but(evidence=plain, prior_mode="em"))
         if have_text:

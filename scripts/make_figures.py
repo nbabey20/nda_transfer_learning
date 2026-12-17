@@ -61,6 +61,8 @@ def dot(ax, x, y, color, z=3):
 
 lb1 = json.load(open(os.path.join(E, "v1", "leaderboard.json")))
 lb2 = json.load(open(os.path.join(E, "v2_dfn", "leaderboard.json")))
+lb3 = json.load(open(os.path.join(E, "v3", "leaderboard.json")))
+lb4 = json.load(open(os.path.join(E, "v4", "leaderboard.json")))
 base = lb2["handout_baseline_clip_b32"]
 
 # ---------------------------------------------------------------- leaderboard: baseline -> v1 -> v2-dfn
@@ -160,9 +162,76 @@ ax.scatter([], [], s=34, color=ORANGE, edgecolor="white", label="when deployed, 
 ax.legend(loc="lower left", bbox_to_anchor=(-0.3, 1.0), ncol=3, handletextpad=0.2, columnspacing=1.2)
 save(fig, "gate_shift")
 
-# ---------------------------------------------------------------- validation vs leaderboard
-fig, axes = plt.subplots(1, 2, figsize=(W, 2.2), sharey=True)
-for ax, lb, title in ((axes[0], lb1, "v1 (validated with CIFAR-100 outliers)"), (axes[1], lb2, "v2 (validated with Tiny ImageNet outliers)")):
+# ---------------------------------------------------------------- drift shrinks as fold models approach the deployed model
+dpath = os.path.join(E, "v3", "drift_vs_fold_size.csv")
+if os.path.exists(dpath):
+    dv = pd.read_csv(dpath)
+    fig, axes = plt.subplots(1, 2, figsize=(W, 2.15))
+    share = [100 * (1 - 1 / n) for n in dv["inner_folds"]]
+    known = list(range(len(dv)))                      # evenly spaced; the share is printed in the tick label
+    ax = axes[0]
+    for col, lab, c in (("novel_shift_maha", "Mahalanobis", ORANGE), ("novel_shift_knn", "kNN distance", BLUE), ("novel_shift_text", "text score", AQUA)):
+        v = -100 * dv[col]
+        ax.plot(known, v, color=c, linewidth=1.6, label=lab)
+        ax.scatter(known, v, s=26, color=c, edgecolor="white", linewidth=1.1, zorder=3)
+    ax.set_title("How far novel images drift toward \"seen\"", fontsize=7.5)
+    ax.set_ylabel("Drift (% of novel-seen gap)"); ax.set_ylim(0, 110); ax.set_yticks([0, 25, 50, 75, 100])
+    ax.legend(loc="upper right", handlelength=1.3)
+    ax = axes[1]
+    e = "conf+dist+text"
+    ax.plot(known, 100 * dv[f"caught_trained[{e}]"], color=GRAY, linewidth=1.6, label="when the gate is trained")
+    ax.scatter(known, 100 * dv[f"caught_trained[{e}]"], s=26, color=GRAY, edgecolor="white", linewidth=1.1, zorder=3)
+    ax.plot(known, 100 * dv[f"caught_deployed[{e}]"], color=BLUE, linewidth=1.6, label="when deployed")
+    ax.scatter(known, 100 * dv[f"caught_deployed[{e}]"], s=26, color=BLUE, edgecolor="white", linewidth=1.1, zorder=3)
+    ax.set_title("Novel subclasses caught", fontsize=7.5)
+    ax.set_ylabel("Caught (%)"); ax.set_ylim(80, 100); ax.set_yticks([80, 85, 90, 95, 100])
+    ax.legend(loc="lower right", handlelength=1.3)
+    for ax in axes:
+        ax.set_xticks(known); ax.set_xticklabels([f"{n} folds\n{k:.0f}%" for k, n in zip(share, dv["inner_folds"])], fontsize=6.8)
+        ax.set_xlim(-0.3, len(dv) - 0.7)
+        clean(ax, "y")
+    fig.supxlabel("Folds used to train the gates, and the share of subclasses each fold model knows", fontsize=8, color=INK2, y=-0.09)
+    fig.subplots_adjust(wspace=0.32)
+    save(fig, "drift_vs_fold_size")
+
+# ---------------------------------------------------------------- steps from v2 to v3, one dot per seed
+spath = os.path.join(E, "v3", "seeds.csv")
+if os.path.exists(spath):
+    sd = pd.read_csv(spath)
+    rows = [  # label, start of the method name in seeds.csv, colour
+        ("v2 with two encoders\n(3 folds, all scores)", "v2 two encoders", ORANGE),
+        ("v2 as submitted\n(3 folds)", "v2 as submitted", BLUE_LT),
+        ("without Mahalanobis\n(in both kinds of gate)", "drop Mahalanobis", BLUE_LT),
+        ("and gates trained\non 10 folds", "10 folds", BLUE_LT),
+        ("DINOv2 added to the heads\n= v3", "v3: ", BLUE),
+        ("v4: 10 folds, superclass\ngate kept as in v2", "v4: ", AQUA),
+    ]
+    fig, axes = plt.subplots(1, 2, figsize=(W, 2.6), sharey=True, gridspec_kw={"width_ratios": [1.5, 1]})
+    ys = np.arange(len(rows))[::-1]
+    for ax, col, title in ((axes[0], "sub_acc", "Subclass accuracy (%)"), (axes[1], "super_acc", "Superclass accuracy (%)")):
+        allv = []
+        for y, (lab, key, c) in zip(ys, rows):
+            v = 100 * sd.loc[sd["method"].str.startswith(key), col].to_numpy()
+            allv.extend(v)
+            ax.scatter(v, np.full(len(v), y), s=13, color=c, alpha=0.45, linewidth=0, zorder=2)
+            ax.scatter([v.mean()], [y], s=46, color=c, edgecolor="white", linewidth=1.3, zorder=3)
+            ax.annotate(f"{v.mean():.1f}", (v.mean(), y), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=7, color=INK)
+        lo, hi = min(allv), max(allv)
+        pad = 0.12 * (hi - lo)
+        ax.set_xlim(lo - pad, hi + pad)
+        ax.set_title(title, fontsize=7.5)
+        ax.set_ylim(-0.6, len(rows) - 0.3)
+        clean(ax, "x")
+    axes[0].set_yticks(ys); axes[0].set_yticklabels([r[0] for r in rows], fontsize=7.2, color=INK)
+    fig.supxlabel(f"Validation, {sd['seed'].nunique()} seeds: small dots are seeds, large dots and numbers are means", fontsize=7.5, color=INK2, y=-0.06)
+    fig.subplots_adjust(wspace=0.08)
+    save(fig, "v2_to_v3_steps")
+
+# ---------------------------------------------------------------- validation vs leaderboard, all four submissions
+fig, axes = plt.subplots(2, 2, figsize=(W, 4.0), sharey=True, sharex=True)
+panels = ((lb1, "v1 (validated with CIFAR-100 outliers)"), (lb2, "v2 (validated with Tiny ImageNet outliers)"),
+          (lb3, "v3"), (lb4, "v4"))
+for ax, (lb, title) in zip(axes.flat, panels):
     ys = np.arange(len(METRICS))[::-1]
     for y, m in zip(ys, METRICS):
         v, t = lb["local_validation_at_submission"][m], lb["leaderboard"][m]
@@ -171,13 +240,15 @@ for ax, lb, title in ((axes[0], lb1, "v1 (validated with CIFAR-100 outliers)"), 
         ax.text(max(v, t) + 0.8, y, f"{t - v:+.1f}", va="center", ha="left", fontsize=7.5)
     ax.set_title(title, fontsize=7.5)
     ax.set_xlim(75, 104); ax.set_xticks([75, 80, 85, 90, 95, 100]); ax.set_ylim(-0.6, len(METRICS) - 0.4)
-    ax.set_xlabel("Accuracy (%)")
     clean(ax)
-axes[0].set_yticks(ys); axes[0].set_yticklabels(NAMES)
-axes[0].scatter([], [], s=34, color=GRAY, edgecolor="white", label="validation")
-axes[0].scatter([], [], s=34, color=BLUE, edgecolor="white", label="leaderboard")
-axes[0].legend(loc="lower left", bbox_to_anchor=(-0.55, 1.1), ncol=2, handletextpad=0.2, columnspacing=1.2)
-fig.subplots_adjust(wspace=0.12)
+for ax in axes[1]:
+    ax.set_xlabel("Accuracy (%)")
+for ax in axes[:, 0]:
+    ax.set_yticks(ys); ax.set_yticklabels(NAMES)
+axes[0, 0].scatter([], [], s=34, color=GRAY, edgecolor="white", label="validation (seed 0)")
+axes[0, 0].scatter([], [], s=34, color=BLUE, edgecolor="white", label="leaderboard")
+axes[0, 0].legend(loc="lower left", bbox_to_anchor=(-0.55, 1.1), ncol=2, handletextpad=0.2, columnspacing=1.2)
+fig.subplots_adjust(wspace=0.12, hspace=0.35)
 save(fig, "validation_vs_leaderboard")
 
 # ---------------------------------------------------------------- error counts on the test set
@@ -201,6 +272,24 @@ clean(ax)
 ax.barh([np.nan], [0], color=BLUE_LT, label="v1"); ax.barh([np.nan], [0], color=BLUE, label="v2")
 ax.legend(loc="lower right", handlelength=1.0)
 save(fig, "test_errors_v1_v2")
+
+# ---------------------------------------------------------------- error counts on the test set, v2 / v3 / v4
+fig, ax = plt.subplots(figsize=(W, 2.3))
+ys = np.arange(len(kinds))[::-1].astype(float)
+h = 0.24
+for y, (lab, m, n) in zip(ys, kinds):
+    for j, (lb, c) in enumerate(((lb2, BLUE), (lb3, ORANGE), (lb4, AQUA))):
+        e = (1 - lb["leaderboard"][m] / 100) * n
+        yy = y + h - j * h
+        ax.barh(yy, e, height=h * 0.9, color=c)
+        ax.text(e + 6, yy, f"{e:.0f}", va="center", fontsize=7)
+ax.set_yticks(ys); ax.set_yticklabels([k[0] for k in kinds])
+ax.set_xlim(0, 470); ax.set_xlabel(f"Misclassified test images (of {N:,}), computed from the leaderboard accuracies")
+clean(ax)
+for lab, c in (("v2", BLUE), ("v3", ORANGE), ("v4", AQUA)):
+    ax.barh([np.nan], [0], color=c, label=lab)
+ax.legend(loc="upper right", handlelength=1.0)
+save(fig, "test_errors_v2_v3_v4")
 
 # ---------------------------------------------------------------- test mixture
 fig, ax = plt.subplots(figsize=(W, 0.95))

@@ -1,0 +1,39 @@
+# Architecture v3: v2 with the two changes that came out of the gate-drift analysis.
+#  1. Gates are trained on 10 folds instead of 3, so the fold models are close to the deployed model
+#     and the scores drift less between gate training and deployment.
+#  2. The relative-Mahalanobis scores, which drift most, are left out of the gates.
+# Heads use both encoders (DFN-5B CLIP ViT-H/14 + DINOv2 ViT-L/14). Gates use confidence, kNN distance
+# in the DFN space, and text scores. Everything else is as in v2.
+data:
+  encoders: [dfn_h14, dinov2_l14]
+  tag: ""
+  cache_dir: cache
+  train_manifest: data/train.csv
+  test_manifest: data/test.csv
+  test_labels: null
+  class_index: data/class_index.json
+  expected_test_rows: 11180
+  vocab: vocab/vocab_v2.json
+  external_name: ext_tin                         # embeddings file cache/<encoder>/ext_tin.npy
+  external_manifest: external_tin/external.csv   # `category` column: validation holds out whole categories
+  columns: {path: path, superclass: superclass, subclass: subclass, id: id}
+
+run:
+  out_dir: results/v3
+  n_outer: 3
+  seed: 0
+  select_by: super_acc
+
+# Course ruling: test images are used for nothing except producing the submitted predictions.
+permissions:
+  test_prior: false
+  external_training: true
+  test_discriminator: false
+
+method:
+  head_l2: 0.001
+  gate_C: 1.0
+  knn_k: 5
+  class_balanced: false
+  n_inner: 10                 # gates trained on 10 folds: each fold model knows 90% of the subclasses
+  gate_evidence: [conf, knn, text]   # no Mahalanobis scores (they drift most between training and deployment)

@@ -1,4 +1,4 @@
-# Experiment record: architectures v1 and v2
+# Experiment record: architectures v1 to v4
 
 Everything needed to describe the two architectures in the report. Numbers in this file are copied from
 the CSV and JSON files in this folder; those files are the source of truth.
@@ -22,7 +22,8 @@ Other fixed facts:
 * Test mixture, from the handout's baseline row: 21.3% seen subclass, 50.5% novel subclass of a seen
   superclass, 28.3% novel superclass. These give the gate priors 0.283 (novel superclass) and 0.704
   (novel subclass given a seen superclass). The v1 leaderboard row is consistent with them.
-* Leaderboard: 5 graded submissions per team; 2 used (v1, then v2-dfn).
+* Leaderboard: graded submissions are limited (the 15 Dec notice said 5; more were allowed later); 4 used
+  (v1, v2-dfn, v3, v4).
 * Naming: `configs/v2.yaml` is the two-encoder design; `configs/v2_dfn.yaml` is the single-encoder
   variant that was submitted second. Figures and the report call the submitted model "v2".
 
@@ -300,7 +301,210 @@ Misclassified test images, computed from these accuracies and the test mixture: 
 images missed 325 to 40; seen-superclass errors 97 to 16; seen-subclass errors 535 to 231;
 novel-subclass errors 434 to 374.
 
-### Compute
+## Architecture v3 (16 Dec, after the second submission; submitted 17 Dec)
+
+Config `configs/v3.yaml`, tables in `experiments/v3/`. Everything in this section was run on the laptop
+from the cached embeddings of the 16 Dec cloud run. Training data and outside images only: no test
+image is read. The v3 prediction file was made and uploaded afterwards (see "v3 and v4 on the leaderboard").
+
+v3 is v2 with two changes to how the novel-subclass gates are trained, both taken from the drift
+analysis above, plus the second encoder used where it does not drift.
+
+| | v2 (submitted) | v3 |
+|---|---|---|
+| Heads | DFN ViT-H/14 | DFN ViT-H/14 + DINOv2 ViT-L/14, concatenated |
+| Folds used to train the novel-subclass gates | 3 (fold models know 67% of the subclasses) | 10 (fold models know 90%) |
+| Gate evidence (novel-subclass gates) | confidence, kNN distance, relative Mahalanobis, text | confidence, kNN distance (DFN space), text |
+| Gate evidence (novel-superclass gate) | confidence, kNN distance, relative Mahalanobis, text | the same as the novel-subclass gates: not intended, found on 17 Dec |
+| Everything else | | unchanged |
+
+### The idea being tested
+
+The drift analysis said: a gate is trained on scores from fold models that know fewer subclasses than
+the deployed model, so at deployment every score has moved toward "seen" and the gate says "novel" too
+rarely. If that is the reason, then making the fold models more like the deployed model should (a)
+shrink the drift, (b) shrink the loss of novel recall between training and deployment, (c) raise
+validation accuracy, and (d) make the two-encoder gate, which failed in v2, usable again. Each of the
+four was checked.
+
+### (a), (b) Drift against the number of folds
+
+`scripts/analyze_gate_shift.py --config configs/v2_dfn.yaml --n-inner N`, outputs in
+`experiments/v3/drift_folds_N/`, summary in `drift_vs_fold_size.csv`. Single-encoder model. Drift is the
+movement of novel images toward "seen", as a share of the novel-seen gap at training time.
+
+| Folds | Subclasses a fold model knows | Drift, Mahalanobis | Drift, kNN | Drift, text | Novel caught when trained (%) | Novel caught when deployed (%) | Change |
+|---|---|---|---|---|---|---|---|
+| 2 | 50% | 101% | 30% | 32% | 96.1 | 83.1 | -13.0 |
+| 3 (v2) | 67% | 84% | 21% | 20% | 95.2 | 88.5 | -6.7 |
+| 6 | 83% | 61% | 11% | 10% | 95.7 | 91.4 | -4.3 |
+| 10 (v3) | 90% | 52% | 9% | 5% | 95.0 | 93.0 | -2.0 |
+
+"Caught" is for a gate on confidence + distance + text with the threshold at the test prior. What the
+gate catches at training time does not depend on the number of folds (95 to 96%); what it catches when
+deployed rises from 83% to 93%. With two folds the Mahalanobis score of a novel image at deployment is
+where a seen image sat during training. Even at 10 folds the Mahalanobis score still drifts half the gap,
+which is why v3 also leaves it out.
+
+### (c) Validation against the number of folds
+
+`scripts/explore_v3.py --parts folds`, output `fold_size_generic_wording.csv`. DFN heads, usual
+validation. Super / sub accuracy, with seen / unseen subclass accuracy in brackets.
+
+| Folds | confidence + kNN + Mahalanobis + text | confidence + kNN + text |
+|---|---|---|
+| 2 | 99.6 / 89.2 (94.8 / 87.7) | 99.7 / 90.0 (95.2 / 88.7) |
+| 3 (v2) | 99.7 / 91.8 (92.4 / 91.6) | 99.8 / 92.7 (90.9 / 93.2) |
+| 6 | 99.6 / 93.4 (90.4 / 94.2) | 99.8 / 93.4 (88.4 / 94.7) |
+| 10 | 99.5 / 93.4 (90.4 / 94.2) | 99.8 / 93.3 (89.8 / 94.2) |
+
+Subclass accuracy rises with the number of folds and levels off at six. The gain is all on novel
+subclasses (87.7 to 94.2); seen-subclass accuracy falls (94.8 to 90.4), as it must when the gate says
+"novel" more often. The novel-superclass gate is trained by leaving one superclass out and does not
+depend on the number of folds, so the differences in the superclass column (0.1 to 0.2 points) are the
+noise level of this validation.
+
+### (d) The two-encoder design with 10 folds
+
+`scripts/explore_v3.py --parts grid`, output `final_grid_10_folds.csv`.
+
+| Heads | Gate evidence | Super | Seen super | Unseen super | Sub | Seen sub | Unseen sub | Near AUROC |
+|---|---|---|---|---|---|---|---|---|
+| DFN | confidence + kNN + text | 99.8 | 99.9 | 99.5 | 93.3 | 89.8 | 94.2 | 0.968 |
+| DFN | confidence + kNN + Mahalanobis + text | 99.5 | 99.5 | 99.5 | 93.4 | 90.4 | 94.2 | 0.970 |
+| DFN + DINOv2 | confidence + kNN + text (v3) | 99.7 | 99.9 | 99.3 | 94.0 | 91.1 | 94.8 | 0.972 |
+| DFN + DINOv2 | confidence + kNN + Mahalanobis + text | 99.6 | 99.7 | 99.6 | 94.1 | 91.5 | 94.8 | 0.972 |
+| DFN + DINOv2 | confidence + both kNN + text | 99.4 | 99.3 | 99.7 | 94.0 | 91.4 | 94.7 | 0.972 |
+| DFN + DINOv2 | all evidence, both Mahalanobis | 99.4 | 99.2 | 99.8 | 93.0 | 94.5 | 92.5 | 0.975 |
+
+The last row is the v2 two-encoder design. With 3 folds it scored 87.8 subclass accuracy (95.3 seen /
+85.7 unseen, ladder row A6; 88.1 without class balancing, row A5). With 10 folds it scores 93.0. So most
+of what the second encoder cost in v2 came from how the gates were trained and not from the encoder.
+With the drift reduced, the second encoder helps a little: the heads classify seen subclasses better
+(89.8 to 91.1) and the gates rank novel subclasses slightly better (near AUROC 0.968 to 0.972).
+
+v3 is the third row. The fourth row cannot be told apart from it (see the seeds table below); v3 was
+picked because it uses one score fewer.
+
+### v3 main table (`experiments/v3/main_table.csv`)
+
+| Version | Super | Seen super | Unseen super | Sub | Seen sub | Unseen sub |
+|---|---|---|---|---|---|---|
+| V0 closed-set probe | 71.7 | 100.0 | 0.0 | 20.9 | 98.4 | 0.0 |
+| V1 flat probe + confidence threshold | 49.4 | 29.5 | 100.0 | 91.1 | 78.1 | 94.6 |
+| V2 tree, constant gates | 71.9 | 100.0 | 0.6 | 78.7 | 0.0 | 100.0 |
+| V3 tree, gates on confidence + kNN | 98.9 | 98.8 | 99.1 | 92.8 | 89.4 | 93.8 |
+| V4 tree, gates + text scores (v3) | 99.7 | 99.9 | 99.3 | 94.0 | 91.1 | 94.8 |
+
+### Steps from v2 to v3 over five seeds
+
+`scripts/explore_v3.py --parts seeds`, outputs `seeds.csv` (one row per seed and step) and
+`seeds_summary.csv`. A seed changes which subclasses and outside categories are held out, in the outer
+validation and in the gate training. Mean ± standard deviation over seeds 0 to 4; the last column is the
+difference to v2 on the same seed, mean (smallest to largest).
+
+| Step | Super | Seen super | Unseen super | Sub | Seen sub | Unseen sub | Sub, change from v2 on the same seed |
+|---|---|---|---|---|---|---|---|
+| v2 as submitted (DFN heads, 3 folds, confidence + kNN + Mahalanobis + text) | 99.7 ± 0.0 | 99.8 ± 0.1 | 99.5 ± 0.3 | 90.7 ± 1.1 | 93.9 ± 0.9 | 89.8 ± 1.6 | |
+| without Mahalanobis | 99.8 ± 0.1 | 99.9 ± 0.0 | 99.4 ± 0.3 | 91.9 ± 1.2 | 92.3 ± 0.9 | 91.8 ± 1.7 | +1.2 (+1.0 to +1.4) |
+| and gates trained on 10 folds | 99.8 ± 0.1 | 99.9 ± 0.0 | 99.4 ± 0.2 | 93.0 ± 0.8 | 89.2 ± 1.3 | 94.0 ± 1.4 | +2.3 (+1.5 to +3.3) |
+| and DINOv2 added to the heads = v3 | 99.7 ± 0.1 | 99.9 ± 0.0 | 99.1 ± 0.3 | 93.7 ± 0.9 | 90.3 ± 1.3 | 94.6 ± 1.4 | +3.0 (+2.2 to +4.0) |
+| v3 with Mahalanobis kept | 99.6 ± 0.1 | 99.7 ± 0.1 | 99.4 ± 0.2 | 93.6 ± 0.8 | 90.9 ± 1.2 | 94.4 ± 1.3 | +2.9 (+2.3 to +3.8) |
+| v2 with two encoders (3 folds, all evidence) | 99.4 ± 0.1 | 99.3 ± 0.2 | 99.5 ± 0.2 | 88.5 ± 1.2 | 96.0 ± 0.6 | 86.5 ± 1.5 | -2.2 (-3.7 to -1.0) |
+
+- v3 is better than v2 on subclass accuracy on every seed, by 2.2 to 4.0 points (mean 3.0).
+- Each of the three steps adds something on every seed: +1.2, then +1.1, then +0.7 on average.
+- Overall superclass accuracy does not change (+0.02 points on average, -0.06 to +0.09). Inside it,
+  v3 trades 0.4 points of unseen-superclass accuracy (99.5 to 99.1) for 0.1 of seen (99.8 to 99.9); the
+  variant that keeps Mahalanobis does not make that trade (99.7 / 99.4) and has the same subclass accuracy.
+  The two v3 variants cannot be told apart on these numbers.
+- The gain is on novel subclasses (89.8 to 94.6). Seen-subclass accuracy falls (93.9 to 90.3).
+- The spread between seeds is about 1 point of subclass accuracy, because a seed decides which
+  subclasses are held out. Tables elsewhere in this record are one seed (seed 0), so differences
+  under a point between rows that were not compared seed by seed should not be read as real.
+- Seed 0 is the seed of every other table; on it v2 scores 91.8 and v3 94.0.
+
+### Tested and rejected: wording the text prompts like the image generator
+
+The training images come with the prompt that generated them, always in one format ("nature photograph
+of a {superclass}, specifically a {subclass}, centered composition, photorealistic, 8k, ..."). The
+idea: embedding the class names with that wording instead of "a photo of a {name}." should bring the
+text embeddings closer to the images and improve the text scores. `scripts/extract_text_variants.py`
+embeds the vocabulary with four wordings; `scripts/explore_v3.py --parts text` evaluates them
+(`prompt_wording.csv`). DFN heads, 3 folds.
+
+| Wording | Zero-shot subclass accuracy on training images | Mean cosine between the 87 class embeddings | Text only, super / sub | confidence + distance + text, super / sub |
+|---|---|---|---|---|
+| "a photo of a {name}." (used in v1 to v3) | 83.1 | 0.614 | 99.4 / 90.5 | 99.7 / 91.8 |
+| "a photo of a {superclass}, specifically a {name}." | 83.8 | 0.639 | 99.5 / 90.5 | 99.6 / 91.6 |
+| long wording, not the generator's (control) | 82.1 | 0.620 | 98.9 / 90.2 | 99.0 / 91.7 |
+| the generator's wording | 82.6 | 0.660 | 99.2 / 89.6 | 98.9 / 91.2 |
+
+The generator's wording is not better than the short wording on any measure. Both long wordings lower
+the superclass accuracy of the full gate by about 0.7 points (99.7 to 99.0 and 98.9), so the loss comes
+with a long shared wording in general and not with the generator's words in particular. One possible
+reason is that the shared text leaves less of the embedding to the class name: the generator's wording
+makes the 87 class embeddings most alike (mean cosine 0.614 to 0.660). The control wording loses as
+much accuracy with a much smaller change (0.620), so this reason is not established. v3 keeps the short
+wording.
+
+### What is not known
+
+* (16 Dec) v3 has no leaderboard number yet. It has one now; see the next section.
+* On the leaderboard v2 already has lower seen-subclass accuracy (90.28) and higher unseen-subclass
+  accuracy (95.75) than its validation said (92.4 / 91.6). v3 moves further in that direction, so the
+  validation gain in subclass accuracy is an upper estimate of what the leaderboard would show.
+* Even with 10 folds the Mahalanobis score drifts by half the gap, and the DINOv2 distance gate is still
+  the weakest evidence set. Matching fold models to the deployed model exactly is not possible by
+  holding classes out, because the deployed model always knows more classes than any fold model.
+
+## v3 and v4 on the leaderboard (17 Dec)
+
+Both files were made with `scripts/make_submission.py` (test images read only to be predicted) and uploaded
+by hand. Records: `experiments/v3/leaderboard.json`, `experiments/v4/leaderboard.json`. Both were run from
+uncommitted code that this commit adds, so `git_commit` in their `submission_info.json` shows the commit
+before it (`e9f5599`).
+
+| | Super | Seen super | Unseen super | Sub | Seen sub | Unseen sub |
+|---|---|---|---|---|---|---|
+| v2 | 99.50 | 99.80 | 98.73 | 94.59 | 90.28 | 95.75 |
+| v3 | 98.58 | 99.93 | 95.16 | 94.33 | 90.07 | 95.48 |
+| v4 | 99.51 | 99.80 | 98.77 | 93.93 | 88.39 | 95.42 |
+
+Misclassified test images (from the accuracies and the test mixture): missed novel superclasses 40 / 153 /
+39; seen superclass wrong 16 / 6 / 16; seen subclass wrong 231 / 236 / 276; novel subclass wrong 374 /
+398 / 403 (v2 / v3 / v4).
+
+**v3 changed the novel-superclass gate by mistake.** `gate_evidence` was one setting for both kinds of
+gate, so v3 also dropped Mahalanobis from the novel-superclass gate, whose confidence scores came from the
+two-encoder heads. On validation that cost 0.4 points of unseen-superclass accuracy (five seeds); on the
+leaderboard 3.6 points (113 more missed novel superclasses). Tiny ImageNet outliers are easier than the
+test's novel superclasses, as for v1.
+
+**v4 separates the two changes.** `hoc/config.py` got `far_evidence` / `far_gate_evidence`, so the
+novel-superclass gate can use its own scores (test `test_far_gate_evidence_separate`). v4 = v2 (DFN heads,
+v2's novel-superclass gate) with the novel-subclass gates on 10 folds without Mahalanobis. The random
+draw of held-out images for the novel-superclass gate differs from v2's (10 folds use the generator more
+times first). v4 was designed after seeing v3's row.
+
+Validation, five seeds (`experiments/v3/seeds.csv`, rows "v4: ..."): super 99.7, seen / unseen super
+99.7 / 99.5, sub 93.0 ± 0.8, seen / unseen sub 89.2 / 94.0; +2.3 subclass points over v2 on the same seed
+(+1.5 to +3.3). Seed 0: `experiments/v4/main_table.csv`.
+
+Results against the predictions:
+
+* Superclass accuracy back to v2's level (99.51 vs 99.50; 39 vs 40 missed novel superclasses). Confirms
+  that v3's superclass loss came from the novel-superclass gate change.
+* Subclass accuracy did not rise (93.93 vs 94.59). Both seen (88.39) and unseen (95.42) subclass accuracy
+  are below v2, so on the test set the v4 gates separate seen from novel worse, not just at a different
+  threshold. Not tested: whether this comes from dropping Mahalanobis (10-fold near AUROC 0.968 without,
+  0.970 with it) while the threshold shift buys little on a test set whose novel subclasses are already
+  easy to catch. v2 with only the fold count changed would test it.
+* The drift measurement (training data) is unaffected; what did not carry over is the gain on validation.
+* v3's seen-subclass accuracy (90.07) is above v4's (88.39); the subclass-level difference between them
+  is DINOv2 in the heads.
+
+## Compute
 
 Embeddings: one T4 GPU (Google Cloud, us-east1). SigLIP 2 and DFN ViT-H/14 in full precision, DINOv2
 ViT-L/14 in half precision. Heads, gates and validation: 8-CPU machine, no GPU. Software versions and
@@ -315,7 +519,9 @@ data sizes are in each `run_info.json`. Embeddings from the run are kept in `gcp
 | `experiments/v2/` | v2 (two encoders): main table, ladder, evidence / routing / prior ablations, `run_info.json` (config, encoders, data sizes, vocabulary sizes, software versions) and `submission_info.json` |
 | `experiments/v2_dfn/` | v2-dfn (single encoder): main table, `run_info.json`, `submission_info.json` |
 | `experiments/v1_rerun/` | v1 re-validated on 16 Dec with the current code |
-| `configs/v1.yaml`, `configs/v2.yaml`, `configs/v2_dfn.yaml` | the architectures as run |
+| `experiments/v3/` | v3: leaderboard row, `submission_info.json`, main table, `run_info.json`, drift against fold count (`drift_folds_*/`, `drift_vs_fold_size.csv`), validation against fold count, grid of heads and evidence at 10 folds, prompt wordings, seeds |
+| `experiments/v4/` | v4: leaderboard row, main table (seed 0), `run_info.json`, `submission_info.json` |
+| `configs/v1.yaml`, `configs/v2.yaml`, `configs/v2_dfn.yaml`, `configs/v3.yaml`, `configs/v4.yaml` | the architectures as run |
 
 ## Reproduce
 
@@ -324,4 +530,14 @@ data sizes are in each `run_info.json`. Embeddings from the run are kept in `gcp
 python scripts/run_validation.py --config configs/v1.yaml --ablate evidence routing prior
 python scripts/run_validation.py --config configs/v2.yaml --ablate ladder evidence routing prior
 python scripts/make_submission.py --config configs/v2.yaml --version auto --out submissions/v2   # writes a file; uploads nothing
+
+# v3 and the experiments behind it (CPU, minutes; --cache-dir points at the cached embeddings)
+python scripts/run_validation.py --config configs/v3.yaml
+for n in 2 3 6 10; do python scripts/analyze_gate_shift.py --config configs/v2_dfn.yaml --n-inner $n --out experiments/v3/drift_folds_$n; done
+python scripts/extract_text_variants.py --encoder dfn_h14 --train-manifest data/train.csv --vocab vocab/vocab_v2.json
+python scripts/explore_v3.py --config configs/v2_dfn.yaml --out experiments/v3 --parts text folds grid seeds
+
+# v4 (CPU, minutes); the prediction file reads the test images only to predict them
+python scripts/run_validation.py --config configs/v4.yaml
+python scripts/make_submission.py --config configs/v4.yaml --version V4 --out submissions/v4
 ```

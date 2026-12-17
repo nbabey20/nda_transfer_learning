@@ -14,9 +14,9 @@ seconds per head.
 | V4 | V3 + text-vocabulary scores (sibling mass per superclass, "other" mass) |
 | V3_em, V4_em, V5 | variants that read the unlabeled test images. Disabled: the course does not allow it |
 
-## Two architectures
+## Architectures
 
-`experiments/README.md` is the record of both, with their results. In short:
+`experiments/README.md` is the record of all of them, with their results. In short:
 
 * **v1** (`configs/v1.yaml`, first leaderboard submission): one encoder, SigLIP 2 ViT-B/16; far gate trained on
   CIFAR-100 images.
@@ -32,6 +32,17 @@ seconds per head.
 
 `scripts/analyze_gate_shift.py` checks why (it compares gate inputs between training and deployment conditions, on
 training data only). `scripts/make_figures.py` draws the report figures from the tables in `experiments/`.
+
+* **v3** (`configs/v3.yaml`, third submission, 17 Dec): what the gate-shift check led to. The novel-subclass
+  gates are trained on 10 folds instead of 3, so the fold models are closer to the deployed model and the scores
+  shift less; the relative-Mahalanobis scores, which shift most, are left out (`gate_evidence: [conf, knn, text]`);
+  the heads use both encoders. `scripts/explore_v3.py` has the experiments behind it (fold count, heads and
+  evidence, seeds, and a prompt-wording idea that did not work; `scripts/extract_text_variants.py` embeds the
+  wordings). `gate_evidence` also set the novel-superclass gate's scores, which was not intended; on the
+  leaderboard v3 missed more novel superclasses than v2.
+* **v4** (`configs/v4.yaml`, fourth submission, 17 Dec): v2 with only the novel-subclass gates changed as in v3
+  (10 folds, no Mahalanobis). `far_gate_evidence` keeps v2's scores for the novel-superclass gate. Superclass
+  accuracy matched v2 on the leaderboard; subclass accuracy was lower than v2 (see `experiments/README.md`).
 
 ## Permissions and the selection metric
 
@@ -104,8 +115,8 @@ image in `test_images/` (11,180 rows), with the indices of the released mapping 
 subclass 0–86 known, 87 = novel). A row that predicts superclass 3 always predicts subclass 87. `predictions.csv` and
 `probabilities.*` hold the names and the full distributions for analysis.
 
-**Leaderboard rules** (course notice): each team gets **5 graded submissions in total**, counted per team name, so use
-the same team name every time. Files rejected for formatting do not count. Uploading is a manual step on the
+**Leaderboard rules** (course notice): graded submissions are limited and counted per team name (the 15 Dec notice
+said 5; the course has since allowed more), so use the same team name every time. Files rejected for formatting do not count. Uploading is a manual step on the
 leaderboard site; no script in this repository does it.
 
 64×64 inputs are upsampled bicubically to the encoder's resolution; embedding = normalised mean of image and mirror.
@@ -228,7 +239,8 @@ gcloud compute routers delete nndl-router --region $R
 ```
 hoc/            package (data, heads, scores, gates, text, trans, tree, methods, validate, metrics)
 scripts/        run_pipeline.sh, prepare_data, extract_embeddings, make_external, build_vocab, run_validation,
-                make_submission, check_submission, make_synthetic
-configs/        real.yaml (released data), default.yaml, encoders.yaml
+                make_submission, check_submission, make_synthetic, analyze_gate_shift, ablate_mahalanobis,
+                explore_v3, extract_text_variants, make_figures
+configs/        real.yaml (released data), default.yaml, encoders.yaml, v1.yaml, v2.yaml, v2_dfn.yaml, v3.yaml, v4.yaml
 tests/          test_core.py
 ```
